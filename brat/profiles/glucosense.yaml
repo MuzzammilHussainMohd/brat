@@ -1,15 +1,15 @@
-# BRAT device profile - Example Medical Device (CGM)
+# BRAT device profile - GlucoSense (test CGM)
 #
-# A worked example of a complete profile with a `protocol:` block. Based on
-# a generic continuous glucose monitor with deliberate security weaknesses:
-# no encryption, no authentication, no session binding.
+# A worked example of a complete profile with a `protocol:` block. GlucoSense
+# is a deliberately vulnerable test glucose monitor: no encryption, no
+# authentication, no session binding.
 #
 # This profile is shipped as an example, not as an attack tool. Use it to
 # understand what a complete profile looks like, or as a starting point for
 # your own device.
 #
-#   brat posture     --profile example_medical_device
-#   brat impersonate --profile example_medical_device --confirm
+#   brat posture     --profile glucosense
+#   brat impersonate --profile glucosense --confirm
 
 #
 # ---------------------------------------------------------------------------
@@ -42,16 +42,16 @@
 # ---------------------------------------------------------------------------
 brat_profile_version: 1
 device:
-  slug: example_medical_device
-  name: Example-CGM
-  vendor: Example Vendor
+  slug: glucosense
+  name: GlucoSense
+  vendor: BRAT test device
   source: synthetic example profile
 match:
-  name: Example-CGM
+  name: GlucoSense
   service_uuids:
   - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
 advertising:
-  local_name: Example-CGM
+  local_name: GlucoSense
   service_uuids:
   - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
 security:
@@ -84,7 +84,7 @@ gatt:
       properties:
       - read
       handle: 6
-      value: 4578616d706c652d43474d
+      value: 476c75636f53656e7365
     - uuid: 00002a04-0000-1000-8000-00805f9b34fb
       name: Peripheral Preferred Connection Parameters
       properties:

@@ -390,7 +390,7 @@ sets the severity that makes the process exit non-zero, for CI use.
 
 You usually don't — `brat clone` writes it. When you do, start from
 [`brat/profiles/example_wearable.yaml`](brat/profiles/example_wearable.yaml) (a
-minimal template) or [`brat/profiles/example_medical_device.yaml`](brat/profiles/example_medical_device.yaml) (a complete profile with a `protocol:` block), and check it with:
+minimal template) or [`brat/profiles/glucosense.yaml`](brat/profiles/glucosense.yaml) (a complete profile with a `protocol:` block), and check it with:
 
 ```bash
 brat profiles validate myprofile
@@ -431,7 +431,7 @@ brat clone --address <MAC> --protocol-from mydevice
 Profiles are searched in `$BRAT_PROFILE_PATH`, `./profiles/`,
 `~/.config/brat/profiles/`, then the ones shipped here.
 
-[`brat/profiles/example_medical_device.yaml`](brat/profiles/example_medical_device.yaml) is the worked example
+[`brat/profiles/glucosense.yaml`](brat/profiles/glucosense.yaml) is the worked example
 with a complete `protocol:` block, if you want to see what a finished one looks
 like.
 
@@ -463,7 +463,7 @@ The example profiles in `brat/profiles/` demonstrate different use cases:
 
 - `example_wearable.yaml` — minimal template, no protocol block
 - `example_nus_device.yaml` — Nordic UART Service device with full protocol
-- `example_medical_device.yaml` — complete profile with emulation rules and variables
+- `glucosense.yaml` — complete profile with emulation rules and variables
 
 These are synthetic examples meant to illustrate what a finished profile looks
 like. They contain no data from any real device or session.
@@ -534,7 +534,6 @@ Contributions welcome, especially:
 - Muzzammil Hussain Mohd
 - Narmina Karimova
 - Gigi Xiaoqing Liu
-- Lucas En Mong
 
 ## License
 

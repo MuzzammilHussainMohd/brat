@@ -31,9 +31,9 @@ def _frame(cmd: int, payload: bytes = b"", direction: int = 0) -> bytes:
 
 @pytest.fixture
 def engine():
-    profile = load_profile("example_medical_device")
+    profile = load_profile("glucosense")
     if profile.protocol_config is None:
-        pytest.skip("example_medical_device has no protocol block")
+        pytest.skip("glucosense has no protocol block")
     return ProtocolEngine(profile.protocol_config)
 
 

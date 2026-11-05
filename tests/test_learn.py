@@ -207,3 +207,32 @@ def test_synth_without_out_dir_is_an_error(capsys):
     from brat.cli import main
 
     assert main(["protocol", "synth", "-p", str(TRUTH)]) == 2
+
+
+# -- a second ground truth: VitalPatch (invented protocol, LE, KERMIT CRC) ------
+
+VITALPATCH = Path(__file__).parent / "fixtures" / "vitalpatch_truth.yaml"
+
+
+def test_vitalpatch_truth_synthesises_replies_and_pushes():
+    truth = Profile.load(VITALPATCH)
+    cap = synthesize(truth, sessions=2, steps=10, seed=4)
+    names = [label["name"] for label in cap.labels]
+    requests = [label["name"] for label in cap.labels if label["direction"] == "request"]
+    assert requests[:3] == ["HELLO", "START_STREAM", "STOP_STREAM"]   # state-machine order
+    assert names[:4] == ["HELLO", "HELLO_REPLY", "START_STREAM", "START_STREAM_REPLY"]
+    assert {"READING", "HISTORY_RECORD"} & set(names)                 # pushes appear
+    for event in cap.trace.events:
+        frame = truth.protocol.decode(event.data)
+        assert frame is not None and frame.checksum_ok
+    hello = truth.protocol.decode(cap.trace.events[0].data)
+    reply = truth.protocol.decode(cap.trace.events[1].data)
+    assert reply.cmd == 0x81 and reply.payload[8:12] == hello.payload[:4]    # nonce echoed
+
+
+def test_vitalpatch_scores_perfectly_against_itself_and_baseline_fails_framing():
+    truth = Profile.load(VITALPATCH)
+    assert aggregate([score(truth, truth)])["headline"]["frame_boundary_f1"] == 1.0
+    frames = synthesize(truth, sessions=3, steps=12, seed=7).trace.frames("c2p")
+    baseline = _profile(to_protocol_config(infer(frames)), "baseline")
+    assert score(baseline, truth)["payload"]["semantics"]["accuracy"] == 0.0

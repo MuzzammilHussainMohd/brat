@@ -393,6 +393,37 @@ def build_parser() -> argparse.ArgumentParser:
         "--trace", help="score framing on this capture instead of traffic synthesised from truth"
     )
 
+    # -- learn --------------------------------------------------------------
+    p_learn = sub.add_parser(
+        "learn",
+        parents=[common],
+        help="model-assisted protocol learning (evidence extraction)",
+        description="Work out a device's protocol from its companion app and traffic. "
+        "`evidence` extracts the app code that builds and parses BLE payloads.",
+    )
+    learn_sub = p_learn.add_subparsers(dest="learn_action", metavar="<action>")
+    p_ev = learn_sub.add_parser(
+        "evidence", parents=[common], help="extract per-characteristic evidence bundles from an APK"
+    )
+    p_ev.add_argument("apk", help="companion app APK")
+    p_ev.add_argument("-d", "--out-dir", required=True, help="directory to write bundles and reports to")
+    p_ev.add_argument("--jadx", help="path to the jadx launcher (default: $BRAT_JADX, then PATH)")
+    p_ev.add_argument(
+        "--cache", default="~/.cache/brat/jadx", help="where decompiled output is cached (default: %(default)s)"
+    )
+    p_ev.add_argument(
+        "--max-chars", type=int, default=40_000, help="size cap per bundle (default: %(default)s)"
+    )
+    p_ev.add_argument(
+        "--uuid", action="append", help="only build bundles for this UUID (repeatable)"
+    )
+    p_es = learn_sub.add_parser(
+        "score-evidence", parents=[common], help="score evidence bundles against ground truth"
+    )
+    p_es.add_argument("evidence_dir", help="directory written by `brat learn evidence`")
+    p_es.add_argument("truth", help="evidence ground-truth YAML (expected classes per UUID)")
+    p_es.add_argument("--mapping", help="R8 mapping.txt, for scoring an obfuscated build")
+
     return parser
 
 
@@ -411,6 +442,7 @@ _MODULES = {
     "profiles": "profiles",
     "protocol": "protocol",
     "score": "score",
+    "learn": "learn",
 }
 
 
@@ -435,6 +467,10 @@ def main(argv: list[str] | None = None) -> int:
         args.profile_action = "list"
 
     if args.command == "protocol" and not getattr(args, "protocol_action", None):
+        parser.parse_args([args.command, "--help"])
+        return 2
+
+    if args.command == "learn" and not getattr(args, "learn_action", None):
         parser.parse_args([args.command, "--help"])
         return 2
 

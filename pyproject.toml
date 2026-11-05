@@ -31,8 +31,11 @@ peripheral = ["bless>=0.3.0"]
 # Model-assisted protocol learning (`brat learn`). The anthropic SDK needs
 # Python 3.10+; the openai_compatible provider needs only the standard library.
 llm = ["anthropic>=2.4", "jsonschema>=4.18"]
+# APK evidence extraction (`brat learn evidence`). Pinned exactly: bundles are
+# research artifacts and must be reproducible. Also needs jadx 1.5.6 on PATH.
+evidence = ["androguard==4.1.4"]
 dev = ["pytest>=7.0"]
-all = ["bless>=0.3.0", "pytest>=7.0", "anthropic>=2.4", "jsonschema>=4.18"]
+all = ["bless>=0.3.0", "pytest>=7.0", "anthropic>=2.4", "jsonschema>=4.18", "androguard==4.1.4"]
 
 [project.scripts]
 brat = "brat.cli:main"

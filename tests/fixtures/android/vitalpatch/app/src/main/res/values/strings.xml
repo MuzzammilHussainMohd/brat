@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">VitalPatch</string>
+    <string name="label_skin_temp">Skin temperature</string>
+    <string name="format_skin_temp">%1$.2f °C</string>
+    <string name="label_heart_rate">Heart rate</string>
+    <string name="format_heart_rate">%1$d bpm</string>
+    <string name="label_spo2">Blood oxygen (SpO₂)</string>
+    <string name="format_spo2">%1$d %%</string>
+    <string name="label_battery">Patch battery</string>
+    <string name="format_battery">%1$d %%</string>
+    <string name="alert_fever">Elevated skin temperature</string>
+    <string name="alert_low_spo2">Low blood oxygen</string>
+    <string name="action_stop">Stop and fetch history</string>
+    <string name="status_connected">Connected to patch %1$s (firmware %2$d.%3$d)</string>
+</resources>

@@ -35,3 +35,7 @@ labels.jsonl
 # IDE
 .vscode/
 .idea/
+
+# Android fixture builds
+.gradle/
+local.properties

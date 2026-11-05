@@ -1,0 +1,45 @@
+# Evidence ground truth for nRF Toolbox 4.5.0 (nordicsemi/Android-nRF-Toolbox @ fa12db1),
+# read from its source. These are Bluetooth SIG profiles, so a model may know the
+# formats from the published specifications: scored as standard_spec.
+app: no.nordicsemi.android.nrftoolbox
+category: standard_spec
+expectations:
+  - name: glucose (GLS)
+    uuids:
+      - 00002a18-0000-1000-8000-00805f9b34fb
+      - 00002a34-0000-1000-8000-00805f9b34fb
+      - 00002a51-0000-1000-8000-00805f9b34fb
+      - 00002a52-0000-1000-8000-00805f9b34fb
+    required:
+      - no.nordicsemi.android.toolbox.profile.manager.GLSManager
+      - no.nordicsemi.android.toolbox.profile.parser.gls.GlucoseMeasurementParser
+      - no.nordicsemi.android.toolbox.profile.parser.gls.GlucoseMeasurementContextParser
+      - no.nordicsemi.android.toolbox.profile.parser.gls.RecordAccessControlPointParser
+      - no.nordicsemi.android.toolbox.profile.parser.gls.RecordAccessControlPointInputParser
+    context:
+      - no.nordicsemi.android.toolbox.profile.parser.gls.data.GLSRecord
+      - no.nordicsemi.android.toolbox.profile.view.gls.GLSScreen
+      - no.nordicsemi.android.toolbox.profile.view.gls.GLSUiMapper
+  - name: blood pressure (BPS)
+    uuids:
+      - 00002a35-0000-1000-8000-00805f9b34fb
+      - 00002a36-0000-1000-8000-00805f9b34fb
+      - 00002a49-0000-1000-8000-00805f9b34fb
+    required:
+      - no.nordicsemi.android.toolbox.profile.manager.BPSManager
+      - no.nordicsemi.android.toolbox.profile.parser.bps.BloodPressureMeasurementParser
+      - no.nordicsemi.android.toolbox.profile.parser.bps.IntermediateCuffPressureParser
+      - no.nordicsemi.android.toolbox.profile.parser.bps.BloodPressureFeatureParser
+    context:
+      - no.nordicsemi.android.toolbox.profile.parser.bps.BPSData
+      - no.nordicsemi.android.toolbox.profile.view.bps.BPSScreen
+  - name: health thermometer (HTS)
+    uuids:
+      - 00002a1c-0000-1000-8000-00805f9b34fb
+    required:
+      - no.nordicsemi.android.toolbox.profile.manager.HTSManager
+      - no.nordicsemi.android.toolbox.profile.parser.hts.HTSDataParser
+    context:
+      - no.nordicsemi.android.toolbox.profile.parser.hts.HTSData
+      - no.nordicsemi.android.toolbox.profile.view.hts.HTSScreen
+      - no.nordicsemi.android.toolbox.profile.view.hts.HTSUiMapper

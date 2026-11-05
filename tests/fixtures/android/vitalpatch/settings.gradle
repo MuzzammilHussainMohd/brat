@@ -1,0 +1,16 @@
+// VitalPatch: a fictional BLE wearable app with an invented protocol, used as
+// a ground-truth target for `brat learn evidence`. No third-party libraries.
+pluginManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+rootProject.name = "VitalPatch"
+include(":app")

@@ -1,0 +1,170 @@
+# VitalPatch ground truth (profile schema v2).
+#
+# The invented protocol implemented by tests/fixtures/android/vitalpatch. It
+# exists only in this repository, so no model can have seen it in training:
+# this is the "custom" inference target, unlike the published SIG profiles
+# exercised through nRF Toolbox.
+#
+#   C3 5A | seq u8 | opcode u8 | len u8 | payload | crc16-kermit LE over seq..payload
+#
+# Replies carry the request opcode with bit 7 set. Every multi-byte field is
+# little-endian.
+brat_profile_version: 2
+device:
+  slug: vitalpatch_truth
+  name: VitalPatch
+  vendor: fictional (BRAT test fixture)
+  source: hand-written from tests/fixtures/android/vitalpatch source
+match:
+  name: VitalPatch
+  service_uuids:
+  - 3f6b0a10-6d21-4c8e-9b7a-2e1d5c0f4a01
+advertising:
+  local_name: VitalPatch
+  service_uuids:
+  - 3f6b0a10-6d21-4c8e-9b7a-2e1d5c0f4a01
+security:
+  expect_encryption: true
+  expect_pairing: true
+  expect_bonding: false
+gatt:
+  services:
+  - uuid: 3f6b0a10-6d21-4c8e-9b7a-2e1d5c0f4a01
+    name: VitalPatch Service
+    primary: true
+    characteristics:
+    - uuid: 3f6b0a11-6d21-4c8e-9b7a-2e1d5c0f4a01
+      name: Command
+      properties: [write, write-without-response]
+    - uuid: 3f6b0a12-6d21-4c8e-9b7a-2e1d5c0f4a01
+      name: Data
+      properties: [notify]
+      descriptors:
+      - uuid: 00002902-0000-1000-8000-00805f9b34fb
+        name: Client Characteristic Configuration
+evaluation:
+  category: custom_known
+  ground_truth: true
+protocol:
+  name: vitalpatch
+  transport:
+    write_uuid: 3f6b0a11-6d21-4c8e-9b7a-2e1d5c0f4a01
+    notify_uuid: 3f6b0a12-6d21-4c8e-9b7a-2e1d5c0f4a01
+  frame:
+    fields:
+    - {name: sof, type: const, value: C35A}
+    - {name: seq, type: u8}
+    - {name: cmd, type: u8}
+    - {name: length, type: u8, length_of: payload}
+    - {name: payload, type: bytes, length_from: length}
+    - {name: crc, type: crc}
+  crc:
+    algorithm: crc16-kermit
+    byte_order: little
+    covers: [seq, cmd, length, payload]
+  commands:
+    0x01: HELLO
+    0x02: SET_TIME
+    0x10: START_STREAM
+    0x11: STOP_STREAM
+    0x20: READING
+    0x30: HISTORY
+    0x31: HISTORY_RECORD
+    0x81: HELLO_REPLY
+    0x82: SET_TIME_REPLY
+    0x90: START_STREAM_REPLY
+    0x91: STOP_STREAM_REPLY
+  messages:
+  - cmd: 0x01
+    direction: request
+    name: HELLO
+    payload:
+    - {name: nonce, type: u32le, semantic: nonce}
+  - cmd: 0x81
+    direction: response
+    reply_to: 0x01
+    name: HELLO_REPLY
+    payload:
+    - {name: device_id, type: bytes, length: 6, semantic: device_id}
+    - {name: firmware, type: u16le, semantic: firmware_version,
+       description: "low byte minor, high byte major"}
+    - {name: nonce, type: u32le, semantic: nonce, description: "echo of the request nonce"}
+  - cmd: 0x02
+    direction: request
+    name: SET_TIME
+    payload:
+    - {name: epoch, type: u32le, semantic: timestamp}
+  - cmd: 0x82
+    direction: response
+    reply_to: 0x02
+    name: SET_TIME_REPLY
+    payload:
+    - {name: status, type: u8, semantic: status_code, enum: {0x00: ok, 0x01: error}}
+  - cmd: 0x10
+    direction: request
+    name: START_STREAM
+    payload:
+    - {name: interval_s, type: u8, semantic: x-sample-interval}
+  - cmd: 0x90
+    direction: response
+    reply_to: 0x10
+    name: START_STREAM_REPLY
+    payload:
+    - {name: status, type: u8, semantic: status_code, enum: {0x00: ok, 0x01: error}}
+  - cmd: 0x11
+    direction: request
+    name: STOP_STREAM
+    payload: []
+  - cmd: 0x91
+    direction: response
+    reply_to: 0x11
+    name: STOP_STREAM_REPLY
+    payload:
+    - {name: status, type: u8, semantic: status_code, enum: {0x00: ok, 0x01: error}}
+  - cmd: 0x20
+    direction: push
+    name: READING
+    payload:
+    - {name: timestamp, type: u32le, semantic: timestamp}
+    - name: skin_temp
+      type: s16le
+      scale: 0.01
+      semantic: body_temperature
+      clinical: {quantity: skin_temperature, unit: Cel, plausible_range: [25, 42],
+                 decisions: [fever_alert]}
+    - name: heart_rate
+      type: u8
+      semantic: heart_rate
+      clinical: {quantity: heart_rate, unit: bpm, plausible_range: [30, 220]}
+    - name: spo2
+      type: u8
+      semantic: spo2
+      clinical: {quantity: spo2, unit: '%', plausible_range: [70, 100],
+                 decisions: [low_spo2_alert]}
+    - {name: battery, type: u8, semantic: battery_level}
+  - cmd: 0x30
+    direction: request
+    name: HISTORY
+    payload:
+    - {name: start_index, type: u16le, semantic: x-record-index}
+    - {name: count, type: u8, semantic: record_count}
+  - cmd: 0x31
+    direction: push
+    name: HISTORY_RECORD
+    payload:
+    - {name: index, type: u16le, semantic: x-record-index}
+    - {name: timestamp, type: u32le, offset: 2, semantic: timestamp}
+    - {name: skin_temp, type: s16le, offset: 6, scale: 0.01, semantic: body_temperature,
+       clinical: {quantity: skin_temperature, unit: Cel, plausible_range: [25, 42]}}
+    - {name: heart_rate, type: u8, offset: 8, semantic: heart_rate,
+       clinical: {quantity: heart_rate, unit: bpm, plausible_range: [30, 220]}}
+    - {name: spo2, type: u8, offset: 9, semantic: spo2,
+       clinical: {quantity: spo2, unit: '%', plausible_range: [70, 100]}}
+    - {name: battery, type: u8, offset: 10, semantic: battery_level}
+  state_machine:
+    initial: connected
+    states: [connected, identified, streaming]
+    transitions:
+    - {from: connected, on_cmd: 0x01, to: identified}
+    - {from: identified, on_cmd: 0x10, to: streaming}
+    - {from: streaming, on_cmd: 0x11, to: identified}

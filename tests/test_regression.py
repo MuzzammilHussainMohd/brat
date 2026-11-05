@@ -102,6 +102,8 @@ def test_profile_round_trip_is_lossless(glucosense, tmp_path):
         ["protocol", "decode", "-p", "glucosense", "7e00"],
         ["protocol", "synth", "-p", "truth.yaml", "-d", "out"],
         ["score", "a.yaml", "b.yaml"],
+        ["learn", "evidence", "app.apk", "-d", "out"],
+        ["learn", "score-evidence", "out", "truth.yaml", "--mapping", "mapping.txt"],
     ],
 )
 def test_existing_command_lines_still_parse(argv):

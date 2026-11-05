@@ -1,0 +1,19 @@
+# Evidence ground truth for the VitalPatch fixture app (tests/fixtures/android/vitalpatch).
+# `required`: classes that build or parse the bytes for these characteristics.
+# `context`: classes that help interpret them (UI, constants) but are not codecs.
+app: com.example.vitalpatch
+category: custom_known
+expectations:
+  - name: command and data channel
+    uuids:
+      - 3f6b0a11-6d21-4c8e-9b7a-2e1d5c0f4a01
+      - 3f6b0a12-6d21-4c8e-9b7a-2e1d5c0f4a01
+    required:
+      - com.example.vitalpatch.PatchLink
+      - com.example.vitalpatch.FrameCodec
+      - com.example.vitalpatch.Crc16
+      - com.example.vitalpatch.Commands
+      - com.example.vitalpatch.Reading
+    context:
+      - com.example.vitalpatch.MainActivity
+      - com.example.vitalpatch.Protocol

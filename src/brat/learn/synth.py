@@ -50,7 +50,8 @@ def _random_value(spec: PayloadField, rng: random.Random, session: dict[str, Any
         clock[0] += rng.randint(1, 120)
         return clock[0]
     if spec.semantic == "status_code":
-        return 1
+        ok = [code for code, label in spec.enum.items() if label.lower() in ("ok", "success")]
+        return ok[0] if ok else 1
     if spec.enum:
         return rng.choice(sorted(spec.enum))
     if spec.clinical and spec.clinical.plausible_range:
@@ -136,6 +137,7 @@ def synthesize(truth: Profile, sessions: int = 3, steps: int = 12, seed: int = 0
     labels: list[dict] = []
     t = 0.0
     clock = [1_700_000_000]
+    pushes = [m for m in semantics.messages if m.direction == "push"]
 
     def emit(direction: str, op: str, uuid: str | None, message: MessageSpec, data: bytes) -> None:
         nonlocal t
@@ -150,11 +152,19 @@ def synthesize(truth: Profile, sessions: int = 3, steps: int = 12, seed: int = 0
             t += rng.uniform(0.2, 2.0)
             sent = _payload_values(request, rng, session, clock)
             emit("c2p", "write", transport.get("write_uuid"), request, _frame(engine, request, request.encode(sent)))
-            reply = semantics.message(request.cmd, "response")
+            reply = semantics.reply_for(request.cmd)
             if reply is not None:
                 t += rng.uniform(0.02, 0.2)
                 values = _payload_values(reply, rng, session, clock, echo=sent)
                 emit("p2c", "notify", transport.get("notify_uuid"), reply, _frame(engine, reply, reply.encode(values)))
+            # Unsolicited device messages (streamed readings, records). Only
+            # drawn when the protocol has any, so profiles without pushes get
+            # exactly the same capture for a given seed as before.
+            if pushes and rng.random() < 0.6:
+                push = rng.choice(pushes)
+                t += rng.uniform(0.5, 5.0)
+                values = _payload_values(push, rng, session, clock)
+                emit("p2c", "notify", transport.get("notify_uuid"), push, _frame(engine, push, push.encode(values)))
         t += 30.0
 
     trace = Trace(source="synthetic", events=events, meta={"profile": truth.slug, "seed": seed,

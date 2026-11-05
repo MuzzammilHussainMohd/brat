@@ -353,6 +353,9 @@ class MessageSpec:
     # Values of frame fields other than cmd/payload that this message always
     # carries - a direction flag, say. Needed to build the frame at all.
     header: dict[str, int] = field(default_factory=dict)
+    # For a response: the request command it answers, when the protocol gives
+    # replies their own opcode (0x01 -> 0x81, say). None means the same cmd.
+    reply_to: int | None = None
     provenance: Provenance | None = None
 
     @property
@@ -375,6 +378,8 @@ class MessageSpec:
         if direction not in DIRECTIONS:
             raise SemanticsError(f"message 0x{cmd:02X}: direction {direction!r} not in {DIRECTIONS}")
         where = f"messages[0x{cmd:02X}/{direction}]"
+        if d.get("reply_to") is not None and direction != "response":
+            raise SemanticsError(f"{where}: reply_to only applies to responses")
 
         fields: list[PayloadField] = []
         offset = 0
@@ -405,6 +410,7 @@ class MessageSpec:
             name=str(d.get("name", "")),
             payload=ordered,
             header={str(k): as_int(v) for k, v in (d.get("header") or {}).items()},
+            reply_to=as_int(d["reply_to"]) if d.get("reply_to") is not None else None,
             provenance=Provenance.from_dict(d.get("provenance"), where),
         )
 
@@ -414,6 +420,8 @@ class MessageSpec:
             out["name"] = self.name
         if self.header:
             out["header"] = {k: f"0x{v:02X}" for k, v in self.header.items()}
+        if self.reply_to is not None:
+            out["reply_to"] = f"0x{self.reply_to:02X}"
         out["payload"] = [f.to_dict() for f in self.payload]
         if self.provenance:
             out["provenance"] = self.provenance.to_dict()
@@ -526,6 +534,15 @@ class Semantics:
 
     def message(self, cmd: int, direction: str) -> MessageSpec | None:
         return next((m for m in self.messages if m.key == (cmd, direction)), None)
+
+    def reply_for(self, request_cmd: int) -> MessageSpec | None:
+        """The response a request gets: same cmd, or one declaring reply_to."""
+        for m in self.messages:
+            if m.direction == "response" and (
+                m.reply_to == request_cmd or (m.reply_to is None and m.cmd == request_cmd)
+            ):
+                return m
+        return None
 
 
 def parse_semantics(protocol_config: dict | None) -> Semantics | None:

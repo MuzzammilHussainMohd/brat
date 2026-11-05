@@ -109,3 +109,17 @@ def test_profile_with_bad_semantics_fails_validation(tmp_path):
     truth = Profile.load(TRUTH)
     truth.protocol_config["messages"][0]["direction"] = "sideways"
     assert any("semantics" in p for p in truth.validate())
+
+
+def test_reply_to_links_a_response_to_its_request():
+    truth = Profile.load(Path(__file__).parent / "fixtures" / "vitalpatch_truth.yaml")
+    semantics = parse_semantics(truth.protocol_config)
+    reply = semantics.reply_for(0x01)
+    assert reply.cmd == 0x81 and reply.reply_to == 0x01
+    assert semantics.reply_for(0x30) is None                 # HISTORY answers with pushes
+    assert MessageSpec.from_dict(reply.to_dict()).reply_to == 0x01
+
+
+def test_reply_to_is_only_for_responses():
+    with pytest.raises(SemanticsError, match="reply_to"):
+        MessageSpec.from_dict({"cmd": 0x01, "direction": "request", "reply_to": 0x02})

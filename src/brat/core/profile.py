@@ -21,10 +21,13 @@ from typing import Any
 import yaml
 
 from .protocol import ProtocolEngine, ProtocolError, parse_hex
+from .semantics import has_semantics, parse_semantics, validate_evaluation
 from .uuids import is_sig
 from .uuids import normalize as norm_uuid
 
-PROFILE_VERSION = 1
+# A profile is written as v1 unless it uses a v2 block, so files that do not
+# need the new schema stay loadable by older BRAT installs.
+PROFILE_VERSION = 2
 
 
 class ProfileError(ValueError):
@@ -357,6 +360,9 @@ class Profile:
     services: list[ServiceSpec] = field(default_factory=list)
     security: SecuritySpec = field(default_factory=SecuritySpec)
     protocol_config: dict | None = None
+    # How a profile is scored when it is ground truth: whether a model might
+    # have memorised it (standard_spec), or it is a real inference test.
+    evaluation: dict | None = None
     path: Path | None = None
 
     # -- protocol -----------------------------------------------------------
@@ -403,11 +409,16 @@ class Profile:
             services=[ServiceSpec.from_dict(s) for s in (d.get("gatt") or {}).get("services", [])],
             security=SecuritySpec.from_dict(d.get("security") or {}),
             protocol_config=d.get("protocol"),
+            evaluation=d.get("evaluation"),
             path=path,
         )
 
+    @property
+    def schema_version(self) -> int:
+        return 2 if has_semantics(self.protocol_config) or self.evaluation else 1
+
     def to_dict(self) -> dict:
-        out: dict[str, Any] = {"brat_profile_version": PROFILE_VERSION}
+        out: dict[str, Any] = {"brat_profile_version": self.schema_version}
         device: dict[str, Any] = {"slug": self.slug, "name": self.name}
         for key in ("vendor", "model", "source", "notes"):
             value = getattr(self, key)
@@ -425,6 +436,8 @@ class Profile:
         out["gatt"] = {"services": [s.to_dict() for s in self.services]}
         if self.protocol_config:
             out["protocol"] = self.protocol_config
+        if self.evaluation:
+            out["evaluation"] = self.evaluation
         return out
 
     @classmethod
@@ -487,6 +500,11 @@ class Profile:
                 _ = self.protocol
             except ProfileError as exc:
                 problems.append(str(exc))
+            try:
+                parse_semantics(self.protocol_config)
+            except ProtocolError as exc:
+                problems.append(f"{self.slug}: invalid protocol semantics: {exc}")
+        problems.extend(validate_evaluation(self.evaluation))
         return problems
 
 

@@ -46,7 +46,51 @@ def load_frames(path: str, include_tx: bool = False) -> list[bytes]:
 async def execute(args, console: Console) -> Report:
     if args.protocol_action == "decode":
         return _decode(args, console)
+    if args.protocol_action == "synth":
+        return _synth(args, console)
     return _infer(args, console)
+
+
+# ---------------------------------------------------------------------------
+# synth
+# ---------------------------------------------------------------------------
+
+
+def _synth(args, console: Console) -> Report:
+    from ..learn.synth import VARIANTS, make_variant, synthesize
+
+    report = Report(command="protocol", target=args.profile)
+    if args.variant == ["list"]:
+        report.data = {"variants": sorted(VARIANTS)}
+        return report
+
+    if not args.out_dir:
+        raise ValueError("protocol synth needs --out-dir")
+    truth = make_variant(load_profile(args.profile), *args.variant)
+    capture = synthesize(truth, sessions=args.sessions, steps=args.steps, seed=args.seed)
+
+    out = Path(args.out_dir).expanduser()
+    out.mkdir(parents=True, exist_ok=True)
+    truth.save(out / "truth.yaml", header="# Ground truth for this synthetic capture. Never feed to inference.\n")
+    capture.trace.save(out / "trace.jsonl")
+    (out / "labels.jsonl").write_text("".join(json.dumps(label) + "\n" for label in capture.labels))
+    (out / "session.json").write_text(json.dumps(capture.trace.to_session_log(), indent=1))
+
+    report.data = {
+        "synth": True,
+        "profile": truth.slug,
+        "variants": args.variant,
+        "seed": args.seed,
+        "events": len(capture.trace.events),
+        "out_dir": str(out),
+        "files": {
+            "trace.jsonl": "capture in the BRAT trace format - input to inference",
+            "session.json": "same capture as an impersonate session log - input to `protocol infer`",
+            "truth.yaml": "ground truth for scoring - keep away from inference",
+            "labels.jsonl": "per-event answer key - keep away from inference",
+        },
+    }
+    return report
 
 
 # ---------------------------------------------------------------------------
@@ -206,6 +250,19 @@ def _decode(args, console: Console) -> Report:
 
 def render(report: Report, console: Console) -> None:
     data = report.data
+    if "variants" in data and "synth" not in data:
+        console.header("VARIANTS")
+        for name in data["variants"]:
+            console.bullet(name)
+        return
+    if data.get("synth"):
+        console.header("SYNTHETIC CAPTURE")
+        console.kv("profile", data["profile"])
+        console.kv("events", str(data["events"]))
+        console.kv("written to", data["out_dir"])
+        for name, what in data["files"].items():
+            console.bullet(f"{name:<13} {what}", indent=4)
+        return
     if "yaml" in data:
         _render_infer(data, console)
     elif "frames" in data and isinstance(data["frames"], list):

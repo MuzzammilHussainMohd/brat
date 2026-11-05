@@ -1,0 +1,374 @@
+# GlucoSense ground truth (profile schema v2).
+#
+# The shipped glucosense.yaml plus payload layouts, a state machine and clinical
+# tags. Payload meanings are transcribed from the comments in glucosense.yaml,
+# NOT from firmware source - confirm them against the GlucoSense firmware before
+# any score computed against this file is reported.
+#
+# Test fixture only: CMD_AUTH accepting any 8-byte ID is deliberate.
+brat_profile_version: 2
+device:
+  slug: glucosense_truth
+  name: GlucoSense
+  vendor: BRAT test device
+  source: synthetic example profile
+match:
+  name: GlucoSense
+  service_uuids:
+  - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+advertising:
+  local_name: GlucoSense
+  service_uuids:
+  - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+security:
+  expect_encryption: true
+  expect_pairing: true
+  expect_bonding: false
+  sensitive_characteristics:
+  - 6e400002-b5a3-f393-e0a9-e50e24dcca9e
+  - 8ec90003-f315-4f60-9fb8-838830daea50
+  observed:
+    cloned_without_pairing: true
+    att_mtu: 23
+    address_type: random-static
+    values_captured: 4
+gatt:
+  services:
+  - uuid: 00001800-0000-1000-8000-00805f9b34fb
+    name: Generic Access
+    primary: true
+    handle: 5
+    characteristics:
+    - uuid: 00002a01-0000-1000-8000-00805f9b34fb
+      name: Appearance
+      properties:
+      - read
+      handle: 8
+      value: '0000'
+    - uuid: 00002a00-0000-1000-8000-00805f9b34fb
+      name: Device Name
+      properties:
+      - read
+      handle: 6
+      value: 476c75636f53656e7365
+    - uuid: 00002a04-0000-1000-8000-00805f9b34fb
+      name: Peripheral Preferred Connection Parameters
+      properties:
+      - read
+      handle: 10
+      value: 1800280000002a00
+  - uuid: 00001801-0000-1000-8000-00805f9b34fb
+    name: Generic Attribute
+    primary: true
+    handle: 1
+    characteristics:
+    - uuid: 00002a05-0000-1000-8000-00805f9b34fb
+      name: Service Changed
+      properties:
+      - indicate
+      handle: 2
+      descriptors:
+      - uuid: 00002902-0000-1000-8000-00805f9b34fb
+        name: Client Characteristic Configuration
+  - uuid: 00001808-0000-1000-8000-00805f9b34fb
+    name: Glucose
+    primary: true
+    handle: 16
+    characteristics:
+    - uuid: 00002a18-0000-1000-8000-00805f9b34fb
+      name: Glucose Measurement
+      properties:
+      - read
+      - notify
+      handle: 17
+      value: 00280100
+      descriptors:
+      - uuid: 00002902-0000-1000-8000-00805f9b34fb
+        name: Client Characteristic Configuration
+  - uuid: 0000fe59-0000-1000-8000-00805f9b34fb
+    name: Nordic Secure DFU
+    primary: true
+    handle: 12
+    characteristics:
+    - uuid: 8ec90003-f315-4f60-9fb8-838830daea50
+      name: Nordic Buttonless DFU (unbonded)
+      properties:
+      - write
+      - indicate
+      handle: 13
+      descriptors:
+      - uuid: 00002902-0000-1000-8000-00805f9b34fb
+        name: Client Characteristic Configuration
+      notes: Nordic Buttonless DFU (unbonded)
+  - uuid: 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+    name: Nordic UART Service (NUS)
+    primary: true
+    handle: 20
+    characteristics:
+    - uuid: 6e400003-b5a3-f393-e0a9-e50e24dcca9e
+      name: NUS TX (peripheral notifies here)
+      properties:
+      - notify
+      handle: 21
+      descriptors:
+      - uuid: 00002902-0000-1000-8000-00805f9b34fb
+        name: Client Characteristic Configuration
+    - uuid: 6e400002-b5a3-f393-e0a9-e50e24dcca9e
+      name: NUS RX (central writes here)
+      properties:
+      - write-without-response
+      - write
+      handle: 24
+      notes: NUS RX (central -> peripheral)
+protocol:
+  name: glucosense-7e
+  description: 'Framed command protocol over NUS. No nonce, no signature, no session binding - a frame
+    with a valid CRC is accepted on its merits.
+
+    '
+  transport:
+    write_uuid: 6e400002-b5a3-f393-e0a9-e50e24dcca9e
+    notify_uuid: 6e400003-b5a3-f393-e0a9-e50e24dcca9e
+  frame:
+    fields:
+    - name: start
+      type: const
+      value: 7E
+    - name: reserved
+      type: const
+      value: '00'
+    - name: direction
+      type: u8
+      default: 0
+      description: 0=request, 1=ack, 2=push
+    - name: dst
+      type: const
+      value: '10'
+    - name: src
+      type: const
+      value: '20'
+    - name: cmd
+      type: u8
+    - name: length
+      type: u16be
+      length_of: payload
+    - name: payload
+      type: bytes
+      length_from: length
+    - name: crc
+      type: crc
+    - name: end
+      type: const
+      value: EF
+  crc:
+    algorithm: crc16-modbus
+    byte_order: big
+    covers:
+    - start
+    - reserved
+    - direction
+    - dst
+    - src
+    - cmd
+    - length
+    - payload
+  commands:
+    1: PING
+    16: AUTH
+    32: ALARM_SET
+    48: STATUS
+    64: TELEMETRY
+  emulation:
+    variables:
+      firmware_version: '01000001'
+      reported_glucose: 006E
+    rules:
+    - name: ping
+      on_cmd: 1
+      respond:
+      - label: ping-ack
+        delay: 0.05
+        direction: 1
+        cmd: 1
+        payload: '01'
+    - name: auth
+      on_cmd: 16
+      description: accept any identifier, echo it back as authorised
+      capture:
+        uid: '{req.payload[0:8]}'
+      respond:
+      - label: auth-ack
+        delay: 0.1
+        direction: 1
+        cmd: 16
+        payload: '{req.payload[0:8]}01'
+    - name: alarm-set
+      on_cmd: 32
+      respond:
+      - label: alarm-ack
+        delay: 0.05
+        direction: 1
+        cmd: 32
+        payload: '{req.payload[0:1]}01'
+    - name: status
+      on_cmd: 48
+      respond:
+      - label: status-resp
+        delay: 0.05
+        direction: 1
+        cmd: 48
+        payload: '{var.reported_glucose}0001{var.firmware_version}'
+    - name: telemetry
+      on_cmd: 64
+      respond:
+      - label: telemetry-resp
+        delay: 0.05
+        direction: 1
+        cmd: 64
+        payload: 540030{ts:u32be}
+  messages:
+  - cmd: '0x01'
+    direction: request
+    name: PING
+    payload: []
+    provenance: &id001
+      method: hand
+      verified: none
+      notes: transcribed from glucosense.yaml comments; confirm against firmware source
+    header:
+      direction: '0x00'
+  - cmd: '0x01'
+    direction: response
+    name: PING
+    payload:
+    - name: result
+      type: u8
+      semantic: status_code
+    provenance: *id001
+    header:
+      direction: '0x01'
+  - cmd: '0x10'
+    direction: request
+    name: AUTH
+    payload:
+    - name: user_id
+      type: bytes
+      length: 8
+      semantic: user_id
+    provenance: *id001
+    header:
+      direction: '0x00'
+  - cmd: '0x10'
+    direction: response
+    name: AUTH
+    payload:
+    - name: user_id
+      type: bytes
+      length: 8
+      semantic: user_id
+    - name: result
+      type: u8
+      semantic: status_code
+    provenance: *id001
+    header:
+      direction: '0x01'
+  - cmd: '0x20'
+    direction: request
+    name: ALARM_SET
+    payload:
+    - name: alarm_enabled
+      type: u8
+      semantic: alarm_setting
+      enum: &id002
+        '0x00': 'off'
+        '0x01': 'on'
+    provenance: *id001
+    header:
+      direction: '0x00'
+  - cmd: '0x20'
+    direction: response
+    name: ALARM_SET
+    payload:
+    - name: alarm_enabled
+      type: u8
+      semantic: alarm_setting
+      enum: *id002
+    - name: result
+      type: u8
+      semantic: status_code
+    provenance: *id001
+    header:
+      direction: '0x01'
+  - cmd: '0x30'
+    direction: request
+    name: STATUS
+    payload: []
+    provenance: *id001
+    header:
+      direction: '0x00'
+  - cmd: '0x30'
+    direction: response
+    name: STATUS
+    payload:
+    - name: glucose
+      type: u16be
+      semantic: glucose
+      clinical:
+        quantity: blood_glucose
+        unit: mg/dL
+        plausible_range:
+        - 40
+        - 400
+        decisions:
+        - hypoglycemia_alert
+        - hyperglycemia_alert
+    - name: alarm_active
+      type: u8
+      semantic: alarm_state
+      enum: *id002
+    - name: authenticated
+      type: u8
+      semantic: auth_state
+    - name: firmware_version
+      type: bytes
+      length: 4
+      semantic: firmware_version
+    provenance: *id001
+    header:
+      direction: '0x01'
+  - cmd: '0x40'
+    direction: request
+    name: TELEMETRY
+    payload: []
+    provenance: *id001
+    header:
+      direction: '0x00'
+  - cmd: '0x40'
+    direction: response
+    name: TELEMETRY
+    payload:
+    - name: battery_percent
+      type: u8
+      semantic: battery_level
+    - name: sensor_age_hours
+      type: u16be
+      semantic: sensor_age
+    - name: uptime_s
+      type: u32be
+      semantic: timestamp
+    provenance: *id001
+    header:
+      direction: '0x01'
+  state_machine:
+    initial: connected
+    states:
+    - connected
+    - authenticated
+    transitions:
+    - from: connected
+      on_cmd: '0x10'
+      to: authenticated
+    provenance: *id001
+evaluation:
+  category: custom_known
+  ground_truth: true

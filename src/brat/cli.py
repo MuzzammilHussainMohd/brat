@@ -361,6 +361,38 @@ def build_parser() -> argparse.ArgumentParser:
         "--include-tx", action="store_true", help="also decode frames we sent"
     )
 
+    p_syn = proto_sub.add_parser(
+        "synth",
+        parents=[common],
+        help="generate synthetic traffic from a ground-truth profile",
+        description="Write a capture a client and device described by a v2 profile "
+        "would plausibly exchange, optionally re-encoded as a variant (other checksum, "
+        "byte order, framing). The answer key goes to a separate labels file.",
+    )
+    p_syn.add_argument("-p", "--profile", required=True, help="ground-truth profile (needs protocol.messages)")
+    p_syn.add_argument(
+        "--variant", action="append", default=[], metavar="NAME",
+        help="re-encode the protocol (repeatable); `--variant list` shows them",
+    )
+    p_syn.add_argument("--sessions", type=int, default=3, help="client sessions (default: 3)")
+    p_syn.add_argument("--steps", type=int, default=12, help="random commands per session (default: 12)")
+    p_syn.add_argument("--seed", type=int, default=0, help="random seed (default: 0)")
+    p_syn.add_argument("-d", "--out-dir", help="directory to write the capture into (required unless listing)")
+
+    # -- score --------------------------------------------------------------
+    p_score = sub.add_parser(
+        "score",
+        parents=[common],
+        help="compare an inferred profile with ground truth",
+        description="Field-boundary precision/recall, type, semantic, clinical and "
+        "state-machine accuracy of an inferred profile against a ground-truth one.",
+    )
+    p_score.add_argument("inferred", help="inferred profile slug or path")
+    p_score.add_argument("truth", help="ground-truth profile slug or path")
+    p_score.add_argument(
+        "--trace", help="score framing on this capture instead of traffic synthesised from truth"
+    )
+
     return parser
 
 
@@ -378,6 +410,7 @@ _MODULES = {
     "drive": "drive",
     "profiles": "profiles",
     "protocol": "protocol",
+    "score": "score",
 }
 
 

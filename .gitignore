@@ -21,6 +21,12 @@ venv/
 # Anchored to the repo root so the shipped src/brat/profiles/ stays tracked.
 /profiles/
 
+# Research pipeline output
+/runs/
+/.brat-cache/
+labels.jsonl
+*.apk
+
 # Local development artifacts (not published)
 /local/
 .claude/

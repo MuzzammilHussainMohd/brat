@@ -9,6 +9,7 @@ from .client import (
     ResponseCache,
     request_hash,
 )
+from .file_exchange import LLMPending
 
 __all__ = [
     "CallRecord",
@@ -16,6 +17,7 @@ __all__ = [
     "LLMConfig",
     "LLMError",
     "LLMOutputError",
+    "LLMPending",
     "LLMRefusal",
     "LLMResult",
     "ResponseCache",

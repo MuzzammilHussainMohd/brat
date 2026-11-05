@@ -159,14 +159,24 @@ def _payload_cuts(message: MessageSpec) -> set[int]:
     return cuts
 
 
+def _side_key(m: MessageSpec) -> tuple:
+    """Messages are matched by who sends them, not response-vs-push: records a
+    device streams after a request are fairly called either, and that choice
+    is scored separately as `direction`."""
+    return (m.key[0], "phone" if m.direction == "request" else "device")
+
+
 def _score_payloads(inferred: Semantics | None, truth: Semantics) -> dict:
-    inferred_messages = {m.key: m for m in (inferred.messages if inferred else [])}
-    truth_messages = {m.key: m for m in truth.messages}
+    inferred_messages = {_side_key(m): m for m in (inferred.messages if inferred else [])}
+    truth_messages = {_side_key(m): m for m in truth.messages}
     tp = fp = fn = 0
-    types, endian, semantic, clinical = [0, 0], [0, 0], [0, 0], [0, 0]
+    types, endian, semantic, clinical, direction = [0, 0], [0, 0], [0, 0], [0, 0], [0, 0]
 
     for key, t_msg in truth_messages.items():
         i_msg = inferred_messages.get(key)
+        if i_msg is not None:
+            direction[1] += 1
+            direction[0] += int(i_msg.direction == t_msg.direction)
         t_cuts = _payload_cuts(t_msg)
         i_cuts = _payload_cuts(i_msg) if i_msg else set()
         tp += len(t_cuts & i_cuts)
@@ -180,7 +190,9 @@ def _score_payloads(inferred: Semantics | None, truth: Semantics) -> dict:
             if t_field.endian:
                 endian[1] += 1
                 endian[0] += int(i_field is not None and i_field.endian == t_field.endian)
-            if t_field.semantic:
+            # Custom x- labels name things outside the vocabulary; no answer can
+            # be compared to them by equality, so they are not scored.
+            if t_field.semantic and not t_field.semantic.startswith("x-"):
                 semantic[1] += 1
                 semantic[0] += int(i_field is not None and i_field.semantic == t_field.semantic)
             if t_field.clinical:
@@ -203,6 +215,7 @@ def _score_payloads(inferred: Semantics | None, truth: Semantics) -> dict:
         "endianness": _ratio(*endian),
         "semantics": _ratio(*semantic),
         "clinical": _ratio(*clinical),
+        "direction": _ratio(*direction),
     }
 
 
@@ -211,8 +224,22 @@ def _score_state_machine(inferred: Semantics | None, truth: Semantics) -> dict |
         return None
     t_sm = truth.state_machine
     i_sm = inferred.state_machine if inferred else None
-    t_gates = {(t.on_cmd, t.direction) for t in t_sm.transitions}
-    i_gates = {(t.on_cmd, t.direction) for t in i_sm.transitions} if i_sm else set()
+
+    def gates(sm, semantics: Semantics) -> set[tuple]:
+        # A transition on a reply is the same exchange as one on the request it
+        # answers ("identified after HELLO" vs "after HELLO's reply").
+        out = set()
+        for t in sm.transitions:
+            if t.direction == "response":
+                reply = semantics.message(t.on_cmd, "response")
+                request = reply.reply_to if reply and reply.reply_to is not None else t.on_cmd
+                out.add((request, "request"))
+            else:
+                out.add((t.on_cmd, t.direction))
+        return out
+
+    t_gates = gates(t_sm, truth)
+    i_gates = gates(i_sm, inferred) if i_sm else set()
     return {
         "gating_commands": prf(len(t_gates & i_gates), len(i_gates - t_gates), len(t_gates - i_gates)),
         "states": {"truth": len(t_sm.states), "inferred": len(i_sm.states) if i_sm else 0},
@@ -227,7 +254,7 @@ def _score_state_machine(inferred: Semantics | None, truth: Semantics) -> dict |
 def _commands(engine: ProtocolEngine, semantics: Semantics | None) -> set[int]:
     out = set(engine.commands)
     if semantics:
-        out |= {m.cmd for m in semantics.messages}
+        out |= {m.cmd for m in semantics.messages if m.cmd is not None}
     return out
 
 

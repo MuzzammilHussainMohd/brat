@@ -117,7 +117,8 @@ def _script(semantics: Semantics, rng: random.Random, steps: int) -> list[Messag
 
 def _frame(engine: ProtocolEngine, message: MessageSpec, payload: bytes) -> bytes:
     values: dict[str, Any] = dict(message.header)
-    values[engine.codec.command_field] = message.cmd
+    if message.cmd is not None:
+        values[engine.codec.command_field] = message.cmd
     values[engine.codec.payload_field] = payload
     return engine.codec.build(values)
 

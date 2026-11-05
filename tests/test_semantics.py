@@ -123,3 +123,16 @@ def test_reply_to_links_a_response_to_its_request():
 def test_reply_to_is_only_for_responses():
     with pytest.raises(SemanticsError, match="reply_to"):
         MessageSpec.from_dict({"cmd": 0x01, "direction": "request", "reply_to": 0x02})
+
+
+def test_gatt_native_messages_are_keyed_by_characteristic():
+    msg = MessageSpec.from_dict({
+        "uuid": "2A1C", "direction": "push", "name": "Temperature Measurement",
+        "payload": [{"name": "flags", "type": "u8", "semantic": "measurement_flags"},
+                    {"name": "temperature", "type": "float", "semantic": "body_temperature"}],
+    })
+    assert msg.cmd is None and msg.uuid == "00002a1c-0000-1000-8000-00805f9b34fb"
+    assert msg.key == ("00002a1c-0000-1000-8000-00805f9b34fb", "push")
+    assert MessageSpec.from_dict(msg.to_dict()).key == msg.key
+    with pytest.raises(SemanticsError, match="cmd .* or uuid"):
+        MessageSpec.from_dict({"direction": "push", "payload": []})

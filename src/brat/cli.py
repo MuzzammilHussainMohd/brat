@@ -423,6 +423,25 @@ def build_parser() -> argparse.ArgumentParser:
     p_es.add_argument("evidence_dir", help="directory written by `brat learn evidence`")
     p_es.add_argument("truth", help="evidence ground-truth YAML (expected classes per UUID)")
     p_es.add_argument("--mapping", help="R8 mapping.txt, for scoring an obfuscated build")
+    p_run = learn_sub.add_parser(
+        "run", parents=[common], help="infer and verify a protocol from evidence and traffic"
+    )
+    p_run.add_argument("--slug", required=True, help="name for the learned profile")
+    p_run.add_argument("-d", "--out-dir", default="runs", help="where run folders go (default: %(default)s)")
+    p_run.add_argument("--evidence", help="directory written by `brat learn evidence`")
+    p_run.add_argument("--trace", help="captured traffic: BRAT trace, session log, or drive log")
+    p_run.add_argument("--profile", help="cloned profile supplying GATT, match and advertising blocks")
+    p_run.add_argument("--llm", help="model config YAML (provider, model, ...)")
+    p_run.add_argument("--exchange", help="answer prompts through files in this directory instead of an API")
+    p_run.add_argument("--model", help="label recorded for --exchange answers (default: file-exchange)")
+    p_run.add_argument("--truth", help="ground-truth profile to score the result against")
+    p_run.add_argument("--max-iterations", type=int, default=3, help="attempts per task (default: %(default)s)")
+    p_run.add_argument("--run-index", type=int, default=0, help="repeat number; part of the cache key")
+    p_run.add_argument("--cache", default="~/.cache/brat/llm", help="response cache (default: %(default)s)")
+    p_run.add_argument("--no-cache", action="store_true", help="always call the model")
+    p_run.add_argument("--no-static", action="store_true", help="ablation: ignore app-code evidence")
+    p_run.add_argument("--no-traffic", action="store_true", help="ablation: ignore captured traffic")
+    p_run.add_argument("--no-verify", action="store_true", help="ablation: accept the first answer unchecked")
 
     return parser
 

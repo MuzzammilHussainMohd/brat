@@ -35,7 +35,7 @@ from typing import Any, Callable, Protocol
 import yaml
 
 CACHE_FORMAT = 1
-PROVIDERS = ("anthropic", "openai_compatible")
+PROVIDERS = ("anthropic", "openai_compatible", "file")
 
 
 class LLMError(RuntimeError):
@@ -66,6 +66,8 @@ class LLMConfig:
     temperature: float | None = None
     seed: int | None = None
     json_mode: str = "schema"            # schema | object
+    # file only: where prompts are written and answers are read from
+    exchange_dir: str | None = None
     # optional, for cost logging; USD per million tokens
     price_input_per_mtok: float | None = None
     price_output_per_mtok: float | None = None
@@ -77,6 +79,8 @@ class LLMConfig:
             raise LLMError("json_mode must be 'schema' or 'object'")
         if self.provider == "openai_compatible" and not self.base_url:
             raise LLMError("openai_compatible needs base_url (e.g. http://localhost:8000/v1)")
+        if self.provider == "file" and not self.exchange_dir:
+            raise LLMError("the file provider needs exchange_dir")
 
     @classmethod
     def from_dict(cls, d: dict) -> "LLMConfig":
@@ -94,7 +98,7 @@ class LLMConfig:
     def identity(self) -> dict:
         """Everything that can change a response - and therefore the cache key."""
         out = asdict(self)
-        for key in ("api_key_env", "timeout", "max_attempts", "price_input_per_mtok", "price_output_per_mtok"):
+        for key in ("api_key_env", "timeout", "max_attempts", "price_input_per_mtok", "price_output_per_mtok", "exchange_dir"):
             out.pop(key)
         return out
 
@@ -205,6 +209,10 @@ def make_backend(config: LLMConfig) -> Backend:
         from .anthropic_backend import AnthropicBackend
 
         return AnthropicBackend(config)
+    if config.provider == "file":
+        from .file_exchange import FileExchangeBackend
+
+        return FileExchangeBackend(config)
     from .openai_compat import OpenAICompatibleBackend
 
     return OpenAICompatibleBackend(config)

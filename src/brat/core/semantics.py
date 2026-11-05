@@ -29,11 +29,13 @@ changes what goes on the wire.
 from __future__ import annotations
 
 import math
+import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any
 
 from .protocol import INT_TYPES, ProtocolError, as_int
+from .uuids import normalize as norm_uuid
 
 SIGNED_TYPES: dict[str, tuple[int, str]] = {
     "s8": (1, "big"),
@@ -66,6 +68,52 @@ SEMANTIC_LABELS = (
     "respiratory_rate", "weight", "lh_level", "insulin_dose",
 )
 DIRECTIONS = ("request", "response", "push")
+
+# Physiological quantities, each with its canonical unit (UCUM spelling) and
+# broad limits a real measurement of that quantity cannot fall outside. The
+# limits are sanity bounds for catching a wrong layout (wrong offset, byte
+# order or scale) - deliberately wider than any clinical range, and not
+# clinical thresholds. They are independent of what a model claims, so a
+# hypothesis cannot pass verification by widening its own stated range.
+# Review these with the clinical members of the team before relying on them.
+CLINICAL_QUANTITIES: dict[str, tuple[str, float, float]] = {
+    "blood_glucose": ("mg/dL", 10, 1000),
+    "body_temperature": ("Cel", 25, 45),
+    "skin_temperature": ("Cel", 15, 45),
+    "heart_rate": ("bpm", 20, 300),
+    "spo2": ("%", 40, 100),
+    "respiratory_rate": ("/min", 2, 80),
+    "blood_pressure_systolic": ("mm[Hg]", 30, 300),
+    "blood_pressure_diastolic": ("mm[Hg]", 10, 200),
+    "mean_arterial_pressure": ("mm[Hg]", 15, 250),
+    "weight": ("kg", 0.3, 500),
+    "lh_level": ("[IU]/L", 0, 500),
+    "insulin_dose": ("[IU]", 0, 200),
+}
+_UNIT_ALIASES = {
+    "c": "Cel", "°c": "Cel", "degc": "Cel", "celsius": "Cel", "cel": "Cel",
+    "bpm": "bpm", "beats/min": "bpm", "/min": "/min", "breaths/min": "/min",
+    "%": "%", "percent": "%",
+    "mg/dl": "mg/dL", "mmol/l": "mmol/L",
+    "mmhg": "mm[Hg]", "mm hg": "mm[Hg]", "mm[hg]": "mm[Hg]",
+    "kg": "kg", "iu/l": "[IU]/L", "iu": "[IU]", "u": "[IU]",
+}
+
+
+def normalize_quantity(text: str) -> str:
+    q = str(text).strip()
+    if q.startswith("x-"):
+        return q
+    q = re.sub(r"[^a-z0-9]+", "_", q.lower()).strip("_")
+    aliases = {"sp_o2": "spo2", "oxygen_saturation": "spo2", "glucose": "blood_glucose",
+               "temperature": "body_temperature", "pulse_rate": "heart_rate", "pulse": "heart_rate",
+               "systolic": "blood_pressure_systolic", "diastolic": "blood_pressure_diastolic"}
+    return aliases.get(q, q)
+
+
+def normalize_unit(text: str) -> str:
+    u = str(text).strip()
+    return _UNIT_ALIASES.get(u.lower(), u)
 METHODS = ("hand", "infer", "llm", "spec", "synthetic")
 VERIFICATION = ("none", "offline", "active")
 EVAL_CATEGORIES = ("custom_known", "synthetic_variant", "standard_spec", "blind")
@@ -149,12 +197,25 @@ class ClinicalTag:
             if len(rng) != 2 or float(rng[0]) >= float(rng[1]):
                 raise SemanticsError(f"{where}: plausible_range must be [low, high] with low < high")
             rng = (float(rng[0]), float(rng[1]))
+        quantity = normalize_quantity(d["quantity"])
+        if quantity not in CLINICAL_QUANTITIES and not quantity.startswith("x-"):
+            raise SemanticsError(
+                f"{where}: clinical quantity {d['quantity']!r} is not one of "
+                f"{', '.join(CLINICAL_QUANTITIES)}; prefix anything else with 'x-'"
+            )
         return cls(
-            quantity=str(d["quantity"]),
-            unit=str(d.get("unit", "")),
+            quantity=quantity,
+            unit=normalize_unit(d.get("unit", "")),
             plausible_range=rng,
             decisions=[str(x) for x in d.get("decisions") or []],
         )
+
+    @property
+    def reference_limits(self) -> tuple[float, float] | None:
+        entry = CLINICAL_QUANTITIES.get(self.quantity)
+        if entry is None or (self.unit and self.unit != entry[0]):
+            return None          # unknown quantity, or a unit the limits are not in
+        return entry[1], entry[2]
 
     def to_dict(self) -> dict:
         out: dict[str, Any] = {"quantity": self.quantity}
@@ -346,7 +407,11 @@ def _parse_field(d: dict, offset: int, where: str) -> PayloadField:
 
 @dataclass
 class MessageSpec:
-    cmd: int
+    """One message. Framed protocols identify it by `cmd`; GATT-native profiles
+    (Glucose, Blood Pressure, ...) by the characteristic `uuid` it travels on,
+    because there each characteristic value is a whole message."""
+
+    cmd: int | None
     direction: str
     name: str = ""
     payload: list[PayloadField] = field(default_factory=list)
@@ -356,11 +421,17 @@ class MessageSpec:
     # For a response: the request command it answers, when the protocol gives
     # replies their own opcode (0x01 -> 0x81, say). None means the same cmd.
     reply_to: int | None = None
+    uuid: str | None = None
     provenance: Provenance | None = None
 
     @property
-    def key(self) -> tuple[int, str]:
-        return (self.cmd, self.direction)
+    def key(self) -> tuple:
+        return (self.cmd if self.cmd is not None else self.uuid, self.direction)
+
+    @property
+    def label(self) -> str:
+        ident = f"0x{self.cmd:02X}" if self.cmd is not None else (self.uuid or "?")
+        return f"{ident}/{self.direction}"
 
     @property
     def fixed_length(self) -> int | None:
@@ -371,13 +442,15 @@ class MessageSpec:
 
     @classmethod
     def from_dict(cls, d: dict) -> "MessageSpec":
-        if "cmd" not in d:
-            raise SemanticsError(f"message needs cmd: {d!r}")
-        cmd = as_int(d["cmd"])
+        if d.get("cmd") is None and not d.get("uuid"):
+            raise SemanticsError(f"message needs cmd (framed protocol) or uuid (GATT-native): {d!r}")
+        cmd = as_int(d["cmd"]) if d.get("cmd") is not None else None
+        uuid = norm_uuid(d["uuid"]) if d.get("uuid") else None
+        ident = f"0x{cmd:02X}" if cmd is not None else uuid
         direction = str(d.get("direction", "request"))
         if direction not in DIRECTIONS:
-            raise SemanticsError(f"message 0x{cmd:02X}: direction {direction!r} not in {DIRECTIONS}")
-        where = f"messages[0x{cmd:02X}/{direction}]"
+            raise SemanticsError(f"message {ident}: direction {direction!r} not in {DIRECTIONS}")
+        where = f"messages[{ident}/{direction}]"
         if d.get("reply_to") is not None and direction != "response":
             raise SemanticsError(f"{where}: reply_to only applies to responses")
 
@@ -411,11 +484,17 @@ class MessageSpec:
             payload=ordered,
             header={str(k): as_int(v) for k, v in (d.get("header") or {}).items()},
             reply_to=as_int(d["reply_to"]) if d.get("reply_to") is not None else None,
+            uuid=uuid,
             provenance=Provenance.from_dict(d.get("provenance"), where),
         )
 
     def to_dict(self) -> dict:
-        out: dict[str, Any] = {"cmd": f"0x{self.cmd:02X}", "direction": self.direction}
+        out: dict[str, Any] = {}
+        if self.cmd is not None:
+            out["cmd"] = f"0x{self.cmd:02X}"
+        if self.uuid:
+            out["uuid"] = self.uuid
+        out["direction"] = self.direction
         if self.name:
             out["name"] = self.name
         if self.header:
@@ -433,7 +512,7 @@ class MessageSpec:
             end = len(payload) if spec.size is None else spec.offset + spec.size
             if end > len(payload):
                 raise SemanticsError(
-                    f"{self.name or hex(self.cmd)}: payload is {len(payload)}B, "
+                    f"{self.name or self.label}: payload is {len(payload)}B, "
                     f"field {spec.name!r} needs bytes up to {end}"
                 )
             out[spec.name] = spec.decode(payload[spec.offset : end])
@@ -445,7 +524,7 @@ class MessageSpec:
             if len(out) < spec.offset:
                 out += b"\x00" * (spec.offset - len(out))
             if spec.name not in values:
-                raise SemanticsError(f"{self.name or hex(self.cmd)}: no value for {spec.name!r}")
+                raise SemanticsError(f"{self.name or self.label}: no value for {spec.name!r}")
             out += spec.encode(values[spec.name])
         return bytes(out)
 
@@ -553,7 +632,7 @@ def parse_semantics(protocol_config: dict | None) -> Semantics | None:
     seen: set[tuple[int, str]] = set()
     for m in messages:
         if m.key in seen:
-            raise SemanticsError(f"duplicate message 0x{m.cmd:02X}/{m.direction}")
+            raise SemanticsError(f"duplicate message {m.label}")
         seen.add(m.key)
     sm = protocol_config.get("state_machine")
     return Semantics(messages=messages, state_machine=StateMachine.from_dict(sm) if sm else None)

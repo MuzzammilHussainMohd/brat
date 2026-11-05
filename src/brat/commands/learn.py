@@ -2,6 +2,8 @@
 
     brat learn evidence app.apk -d out/            # app code -> evidence bundles
     brat learn score-evidence out/ truth.yaml      # how much of the codec was found
+    brat learn run --evidence out/ --trace cap.jsonl --llm model.yaml -d runs/
+                                                   # hypotheses -> verified profile
 
 `evidence` is Stage 2a: deterministic, no model involved. It writes one bundle
 per characteristic UUID (decompiled methods that build or parse its bytes, plus
@@ -18,7 +20,73 @@ from ..core.report import Report
 async def execute(args, console: Console) -> Report:
     if args.learn_action == "score-evidence":
         return _score(args)
+    if args.learn_action == "run":
+        return _run(args, console)
     return _evidence(args, console)
+
+
+def _run(args, console: Console) -> Report:
+    import json
+    from pathlib import Path
+
+    from ..core.profile import load_profile
+    from ..learn.hypothesis import Evidence
+    from ..learn.llm import LLMClient, LLMConfig, ResponseCache
+    from ..learn.pipeline import learn, write_profile
+    from ..learn.runs import Run
+    from ..learn.trace import load_any
+
+    if args.exchange:
+        config = LLMConfig(provider="file", model=args.model or "file-exchange", exchange_dir=args.exchange)
+    elif args.llm:
+        config = LLMConfig.load(args.llm)
+    else:
+        raise ValueError("learn run needs --llm CONFIG.yaml or --exchange DIR")
+
+    trace = None if args.no_traffic or not args.trace else load_any(args.trace)
+    base = load_profile(args.profile) if args.profile else None
+    evidence = Evidence.load(None if args.no_static else args.evidence, trace)
+
+    inputs = {}
+    if args.trace and not args.no_traffic:
+        inputs["trace"] = args.trace
+    if args.evidence and not args.no_static:
+        inputs["evidence_manifest"] = str(Path(args.evidence) / "manifest.json")
+    if base is not None:
+        inputs["profile"] = str(base.path)
+    run = Run(
+        args.out_dir,
+        args.slug,
+        {"llm": config.identity(), "max_iterations": args.max_iterations, "verify": not args.no_verify,
+         "ablation": {"static": not args.no_static, "traffic": not args.no_traffic}},
+        {k: v for k, v in inputs.items() if Path(v).exists()},
+        run_index=args.run_index,
+    )
+    cache = None if args.no_cache else ResponseCache(args.cache)
+    client = LLMClient(config, cache=cache, log=run.log_call)
+    result = learn(evidence, client, args.slug, base_profile=base, max_iterations=args.max_iterations,
+                   verify=not args.no_verify, run_index=args.run_index)
+
+    data = {"action": "run", "run_dir": str(run.dir), **result.to_dict()}
+    if result.profile:
+        data["profile_path"] = str(write_profile(result.profile, run.dir / "profile.yaml"))
+        if args.truth:
+            from ..core.profile import Profile
+            from ..learn.score import HEADLINE_METRICS, _dig, score
+
+            scored = score(Profile.from_dict(result.profile), load_profile(args.truth),
+                           frames=trace.frames() if trace else None)
+            scored["headline"] = {n: _dig(scored, p) for n, p in HEADLINE_METRICS.items()}
+            run.write_json("scores.json", scored)
+            data["scores"] = scored["headline"]
+    run.write_json("result.json", data)
+    run.finish(status=result.status)
+    data["totals"] = run.manifest["totals"]
+    report = Report(command="learn", target=args.slug)
+    report.data = data
+    for note in result.notes:
+        report.note(note)
+    return report
 
 
 def _evidence(args, console: Console) -> Report:
@@ -57,6 +125,29 @@ def _fmt(value) -> str:
 
 def render(report: Report, console: Console) -> None:
     data = report.data
+    if data["action"] == "run":
+        console.header("LEARN")
+        console.kv("status", data["status"])
+        console.kv("run folder", data["run_dir"])
+        if data.get("pending"):
+            console.warn(f"waiting for an answer: {data['pending']}")
+            console.info("Write the matching .response.json next to it, then run the same command again.")
+        rows = [[a["task"], str(a["iteration"]), {True: "passed", False: "rejected", None: "unverified"}[a["verdict"]["passed"]],
+                 str(len(a["verdict"]["failures"]))] for a in data["attempts"]]
+        if rows:
+            console.write()
+            console.table(["TASK", "ATTEMPT", "VERIFICATION", "FAILURES"], rows)
+        if data.get("emulation"):
+            em = data["emulation"]
+            console.kv("emulation replay", f"{em.get('ok', 0)}/{em.get('requests', 0)} captured requests answered correctly")
+        if data.get("profile_path"):
+            console.kv("profile", data["profile_path"])
+        if data.get("scores"):
+            console.write()
+            console.table(["METRIC", "SCORE"], [[k, _fmt(v)] for k, v in data["scores"].items()])
+        totals = data.get("totals") or {}
+        console.kv("model calls", f"{totals.get('calls', 0)} ({totals.get('cached_calls', 0)} cached)")
+        return
     if data["action"] == "score-evidence":
         console.header("EVIDENCE SCORE")
         console.kv("app", str(data["app"]))

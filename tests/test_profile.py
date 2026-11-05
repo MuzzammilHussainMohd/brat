@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 import yaml
 
+import brat
 from brat.core.profile import (
     MatchSpec,
     Profile,
@@ -17,7 +18,7 @@ from brat.core.profile import (
     load_profile,
 )
 
-REPO_PROFILES = Path(__file__).resolve().parent.parent / "brat" / "profiles"
+REPO_PROFILES = Path(brat.__file__).resolve().parent / "profiles"
 
 MINIMAL = {
     "brat_profile_version": 1,

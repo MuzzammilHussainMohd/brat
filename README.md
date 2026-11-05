@@ -85,21 +85,35 @@ pip install -e .
 
 ### Running BRAT
 
-After installation, always activate the virtual environment first:
+BRAT is installed inside the `venv/` the installer created. Activate it, then run
+commands that do not touch the radio as usual:
 
 ```bash
 source venv/bin/activate
+brat doctor                              # Check your setup
+brat profiles list                       # Profiles BRAT can see
 ```
 
-Then run commands:
+Commands that use the Bluetooth adapter usually need root. **`sudo brat` does not
+work**: `sudo` resets `PATH`, so it cannot see the `brat` inside `venv/`. Give
+`sudo` the venv's copy instead (from the repo directory):
 
 ```bash
-brat doctor                              # Check your setup
-sudo brat scan                           # Find nearby BLE devices
-sudo brat posture -a AA:BB:CC:DD:EE:FF   # Security check a device
-brat clone -a AA:BB:CC:DD:EE:FF          # Clone a device to a profile
-sudo brat impersonate -p mydevice --confirm  # Become the device
+sudo ./venv/bin/brat scan                           # Find nearby BLE devices
+sudo ./venv/bin/brat posture -a AA:BB:CC:DD:EE:FF   # Security check a device
+sudo ./venv/bin/brat clone -a AA:BB:CC:DD:EE:FF     # Clone a device to a profile
+sudo ./venv/bin/brat impersonate -p mydevice --confirm  # Become the device
 ```
+
+To save typing, add an alias (run it from the repo directory so `$PWD` is right):
+
+```bash
+alias sbrat="sudo $PWD/venv/bin/brat"
+sbrat scan
+```
+
+Under `sudo`, BRAT's home directory is root's, so the first-run acknowledgement and
+`~/.config/brat/profiles/` are read from `/root/.config/brat/`, not yours.
 
 When done:
 ```bash
@@ -109,7 +123,7 @@ deactivate
 ### First scan
 
 ```bash
-sudo brat scan
+sudo ./venv/bin/brat scan
 ```
 
 You'll see every BLE device advertising nearby, with address type classification
@@ -389,8 +403,8 @@ sets the severity that makes the process exit non-zero, for CI use.
 ## Writing your own profile
 
 You usually don't — `brat clone` writes it. When you do, start from
-[`brat/profiles/example_wearable.yaml`](brat/profiles/example_wearable.yaml) (a
-minimal template) or [`brat/profiles/glucosense.yaml`](brat/profiles/glucosense.yaml) (a complete profile with a `protocol:` block), and check it with:
+[`src/brat/profiles/example_wearable.yaml`](src/brat/profiles/example_wearable.yaml) (a
+minimal template) or [`src/brat/profiles/glucosense.yaml`](src/brat/profiles/glucosense.yaml) (a complete profile with a `protocol:` block), and check it with:
 
 ```bash
 brat profiles validate myprofile
@@ -431,7 +445,7 @@ brat clone --address <MAC> --protocol-from mydevice
 Profiles are searched in `$BRAT_PROFILE_PATH`, `./profiles/`,
 `~/.config/brat/profiles/`, then the ones shipped here.
 
-[`brat/profiles/glucosense.yaml`](brat/profiles/glucosense.yaml) is the worked example
+[`src/brat/profiles/glucosense.yaml`](src/brat/profiles/glucosense.yaml) is the worked example
 with a complete `protocol:` block, if you want to see what a finished one looks
 like.
 
@@ -459,7 +473,7 @@ nothing private.
 
 ### Included profiles
 
-The example profiles in `brat/profiles/` demonstrate different use cases:
+The example profiles in `src/brat/profiles/` demonstrate different use cases:
 
 - `example_wearable.yaml` — minimal template, no protocol block
 - `example_nus_device.yaml` — Nordic UART Service device with full protocol
@@ -487,17 +501,24 @@ sudo hciconfig hci0 up
 
 ### Permission denied
 
-Most commands need root for raw HCI access:
+Most commands need root for raw HCI access. Use the venv's copy, since `sudo`
+cannot see the activated venv (see [Running BRAT](#running-brat)):
 ```bash
-sudo brat scan
-sudo brat posture --address AA:BB:CC:DD:EE:FF
+sudo ./venv/bin/brat scan
+sudo ./venv/bin/brat posture --address AA:BB:CC:DD:EE:FF
 ```
+
+### `sudo: brat: command not found`
+
+`sudo` replaces `PATH` with a fixed system list, so activating the venv does not
+help it. Run `sudo ./venv/bin/brat ...`, or `sudo "$(command -v brat)" ...` with the
+venv active.
 
 ### Adapter shows as hci1 instead of hci0
 
 Pass `--adapter hci1` to any command:
 ```bash
-sudo brat scan --adapter hci1
+sudo ./venv/bin/brat scan --adapter hci1
 ```
 
 ---
@@ -505,8 +526,22 @@ sudo brat scan --adapter hci1
 ## Development
 
 ```bash
+python3 -m venv venv && source venv/bin/activate
 pip install -e '.[all]'
 pytest -q
+```
+
+The package lives in `src/brat/` (the standard `src` layout, so tests always run
+against the installed package rather than whatever happens to be on `sys.path`):
+
+```
+src/brat/
+  cli.py        argument parsing and dispatch to commands/
+  commands/     one module per CLI command: execute() -> Report, render()
+  core/         BLE, peripheral, profile, protocol, checksum, findings, output
+  profiles/     profiles shipped with BRAT
+tests/          pytest suite (no hardware required)
+examples/       short scripts using the library API
 ```
 
 300+ tests, no hardware required. Most of the peripheral suite runs against a
@@ -525,7 +560,7 @@ Contributions welcome, especially:
   `brat scan` gets for everyone.
 - **Checksum algorithms** and frame field types the codec doesn't cover yet.
 - **Posture checks.** They are small independent functions in
-  `brat/commands/posture.py`; adding one is a local change.
+  `src/brat/commands/posture.py`; adding one is a local change.
 
 ---
 

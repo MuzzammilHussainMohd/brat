@@ -111,12 +111,25 @@ def _checks_for(adapters):
     async def _fake_adapters():
         return list(adapters), None
 
+    # The host's own bluetoothd/bluez state must not leak into an adapter test,
+    # or the result depends on which machine runs the suite.
+    host = {
+        ("systemctl", "is-active", "bluetooth"): (0, "active"),
+        ("bluetoothctl", "--version"): (0, "bluetoothctl: 5.79"),
+    }
+    original_run = mod._run
+
+    def _fake_run(cmd, timeout=5.0):
+        return host.get(tuple(cmd)) or original_run(cmd, timeout)
+
     original = mod._bluez_adapters
     mod._bluez_adapters = _fake_adapters
+    mod._run = _fake_run
     try:
         checks, _ = asyncio.run(mod.run_checks())
     finally:
         mod._bluez_adapters = original
+        mod._run = original_run
     return {c.name: c for c in checks}
 
 

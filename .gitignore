@@ -1,26 +1,29 @@
+# Python
 __pycache__/
 *.py[cod]
 *.egg-info/
 build/
 dist/
-.venv/
 venv/
+.venv/
 .pytest_cache/
 
 # Captured output - may contain real device data. Never commit.
 *.pcap
 *.pcapng
-out/
-captures/
-profiles/local_*.yaml
 *.session.json
 *.session.jsonl
+/session.json
+/captures/
+/out/
+
+# Locally cloned profiles (`brat clone` writes to ./profiles/ by default).
+# Anchored to the repo root so the shipped src/brat/profiles/ stays tracked.
+/profiles/
 
 # Local development artifacts (not published)
-local/
+/local/
 .claude/
-profiles/
-session.json
 *.cast
 
 # IDE

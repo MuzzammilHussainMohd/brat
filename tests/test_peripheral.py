@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 
+import brat
 from brat.core.console import Console
 from brat.core.peripheral import (
     LogEntry,
@@ -27,8 +28,6 @@ from brat.core.profile import (
     ServiceSpec,
     load_profile,
 )
-
-REPO_ROOT = Path(__file__).resolve().parent.parent
 
 NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
 NUS_TX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"   # central writes here
@@ -459,7 +458,7 @@ def test_profile_without_protocol_still_serves(monkeypatch, console):  # noqa: D
         "_require_bless",
         lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
     )
-    profile = Profile.load(REPO_ROOT / "brat" / "profiles" / "example_wearable.yaml")
+    profile = Profile.load(Path(brat.__file__).resolve().parent / "profiles" / "example_wearable.yaml")
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True)
     asyncio.run(rogue.build())
 

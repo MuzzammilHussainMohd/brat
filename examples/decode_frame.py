@@ -18,7 +18,7 @@ import sys
 from pathlib import Path
 
 # Run straight from a clone, without installing first.
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
 from brat.core.profile import load_profile  # noqa: E402
 from brat.core.protocol import parse_hex  # noqa: E402

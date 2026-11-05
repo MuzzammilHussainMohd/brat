@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
@@ -8,12 +8,12 @@ version = "0.1.0"
 description = "BLE Recon and Attack Toolkit - the peripheral-side half of BLE security testing"
 readme = "README.md"
 requires-python = ">=3.9"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 keywords = ["ble", "bluetooth", "security", "pentest", "gatt", "peripheral", "impersonation"]
 classifiers = [
     "Development Status :: 4 - Beta",
     "Intended Audience :: Information Technology",
-    "License :: OSI Approved :: Apache Software License",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
     "Topic :: Security",
@@ -35,6 +35,7 @@ all = ["bless>=0.3.0", "pytest>=7.0"]
 brat = "brat.cli:main"
 
 [tool.setuptools.packages.find]
+where = ["src"]
 include = ["brat*"]
 
 [tool.setuptools.package-data]

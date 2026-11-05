@@ -3,7 +3,7 @@
 Unit tests use synthetic zips, fake instructions and a fake jadx tree, so they
 need neither APKs nor jadx. The integration tests at the bottom run the real
 pipeline on the lab APKs when they are present ($BRAT_LAB_APKS, default
-~/brat-lab/apks) and skip otherwise.
+local/lab/apks in the repo, which is git-ignored) and skip otherwise.
 """
 
 import json
@@ -302,7 +302,7 @@ def test_unobfuscated_scoring_uses_names_directly(tmp_path):
 
 # -- integration (real APKs, optional) ------------------------------------------
 
-LAB = Path(os.environ.get("BRAT_LAB_APKS", Path.home() / "brat-lab" / "apks"))
+LAB = Path(os.environ.get("BRAT_LAB_APKS", Path(__file__).resolve().parents[1] / "local" / "lab" / "apks"))
 
 
 def _toolchain_or_skip():

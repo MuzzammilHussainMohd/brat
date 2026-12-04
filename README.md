@@ -1,7 +1,7 @@
 # BRAT — BLE Recon and Attack Toolkit
 
 ![License](https://img.shields.io/badge/license-Apache%202.0-blue.svg)
-![Python](https://img.shields.io/badge/python-3.9%2B-blue.svg)
+![Python](https://img.shields.io/badge/python-3.11%2B-blue.svg)
 ![Platform](https://img.shields.io/badge/platform-Linux-lightgrey.svg)
 
 **Clone a BLE device into a portable profile, then become it — or drive it.**
@@ -54,9 +54,9 @@ need to be the peripheral. They compose well.
 
 ### Requirements
 
-- **Linux** with BlueZ (tested on Ubuntu 20.04+, Debian, Kali)
-- **Python 3.9+**
-- **Bluetooth adapter** — any USB dongle works for scanning/posture; peripheral mode needs one that supports LE advertising (Intel, Realtek, CSR — most do)
+- **Linux** with BlueZ (tested on Ubuntu 22.04+, Debian, Kali)
+- **Python 3.11+**
+- **Bluetooth adapter** — any USB dongle works for scanning/posture; peripheral mode needs one that supports LE advertising (Intel, Realtek — most do; avoid CSR8510 clones)
 
 ### Install
 
@@ -527,40 +527,35 @@ sudo ./venv/bin/brat scan --adapter hci1
 
 ```bash
 python3 -m venv venv && source venv/bin/activate
-pip install -e '.[all]'
+pip install -e '.[dev]'
 pytest -q
 ```
 
-The package lives in `src/brat/` (the standard `src` layout, so tests always run
-against the installed package rather than whatever happens to be on `sys.path`):
+The package lives in `src/brat/` with a layered architecture (v0.5+):
 
 ```
 src/brat/
-  cli.py        argument parsing and dispatch to commands/
-  commands/     one module per CLI command: execute() -> Report, render()
-  core/         BLE, peripheral, profile, protocol, checksum, findings, output
-  profiles/     profiles shipped with BRAT
+  cli/          Typer + Rich CLI layer
+  commands/     Command logic (no typer/rich imports)
+  core/         Config, context, safety, evidence, errors
+  model/        Pydantic v2 data models
+  backends/     RadioBackend implementations (BlueZ, Replay, Virtual)
+  hw/           Adapter discovery and diagnostics
+  learn/        Protocol inference pipeline
+  profiles/     Profiles shipped with BRAT
 tests/          pytest suite (no hardware required)
-examples/       short scripts using the library API
+docs/           Architecture and reports
 ```
 
-300+ tests, no hardware required. Most of the peripheral suite runs against a
-stubbed bless server, but `tests/test_peripheral_realbless.py` drives the *real*
-one with only D-Bus faked underneath — which is what catches the things a stub
-cannot, since a fake server never performs bless's own flag conversion or builds
-its advertisement. CRC presets are verified against published check values, the
-frame codec is verified by round-tripping a 237-byte frame recorded off real
-hardware, and layout inference is verified by round trip: frames built with a
-known codec, run through `infer` with the codec discarded, must produce the same
-field types and constants back.
+**Layering rule:** `cli/ → commands/ → core/backends/hw/model/`. Commands must not
+import typer, rich, or bleak directly.
 
-Contributions welcome, especially:
-
-- **Profiles** for devices you own — the more the toolkit ships, the more useful
-  `brat scan` gets for everyone.
-- **Checksum algorithms** and frame field types the codec doesn't cover yet.
-- **Posture checks.** They are small independent functions in
-  `src/brat/commands/posture.py`; adding one is a local change.
+Run checks:
+```bash
+ruff check src/
+mypy src/brat/core src/brat/model src/brat/backends
+pytest -q
+```
 
 ---
 
@@ -568,7 +563,6 @@ Contributions welcome, especially:
 
 - Muzzammil Hussain Mohd
 - Narmina Karimova
-- Gigi Xiaoqing Liu
 
 ## License
 

@@ -152,13 +152,24 @@ def _serialize_bytes(obj: Any) -> Any:
     raise TypeError(f"Object of type {type(obj).__name__} is not JSON serializable")
 
 
+class RunInfo(BaseModel):
+    """Summary of a past run."""
+
+    run_id: str
+    path: str
+    command: str | None = None
+    status: str | None = None
+    started_at: datetime | None = None
+    finished_at: datetime | None = None
+
+
 class RunLister:
     """Lists and retrieves past runs."""
 
     def __init__(self, base_dir: Path | None = None) -> None:
         self._base = base_dir or (_data_dir() / "runs")
 
-    def list_runs(self, limit: int = 50) -> list[dict[str, Any]]:
+    def list_runs(self, limit: int = 50) -> list[RunInfo]:
         """List recent runs, newest first."""
         runs: list[tuple[str, Path]] = []
 
@@ -179,21 +190,20 @@ class RunLister:
                 break
 
         # Load envelope summaries
-        results: list[dict[str, Any]] = []
+        results: list[RunInfo] = []
         for run_id, run_dir in runs:
-            info: dict[str, Any] = {
-                "run_id": run_id,
-                "path": str(run_dir),
-            }
+            info = RunInfo(run_id=run_id, path=str(run_dir))
 
             envelope_path = run_dir / "envelope.json"
             if envelope_path.exists():
                 try:
                     data = json.loads(envelope_path.read_text())
-                    info["command"] = data.get("command")
-                    info["status"] = data.get("status")
-                    info["started_at"] = data.get("started_at")
-                    info["finished_at"] = data.get("finished_at")
+                    info.command = data.get("command")
+                    info.status = data.get("status")
+                    if data.get("started_at"):
+                        info.started_at = datetime.fromisoformat(data["started_at"])
+                    if data.get("finished_at"):
+                        info.finished_at = datetime.fromisoformat(data["finished_at"])
                 except Exception:
                     pass
 
@@ -201,20 +211,64 @@ class RunLister:
 
         return results
 
-    def get_run(self, run_id: str) -> dict[str, Any] | None:
-        """Get a specific run's envelope."""
-        # Search through date directories
+    def get_run(self, run_id: str) -> RunInfo | None:
+        """Get a specific run by ID or prefix."""
         if not self._base.exists():
             return None
 
         for date_dir in self._base.iterdir():
             if not date_dir.is_dir():
                 continue
+
+            # Exact match first
             run_dir = date_dir / run_id
             if run_dir.exists():
-                envelope_path = run_dir / "envelope.json"
-                if envelope_path.exists():
-                    result: dict[str, Any] = json.loads(envelope_path.read_text())
-                    return result
+                return self._load_run_info(run_id, run_dir)
+
+            # Prefix match
+            for child in date_dir.iterdir():
+                if child.is_dir() and child.name.startswith(run_id):
+                    return self._load_run_info(child.name, child)
 
         return None
+
+    def _load_run_info(self, run_id: str, run_dir: Path) -> RunInfo:
+        """Load RunInfo from a run directory."""
+        info = RunInfo(run_id=run_id, path=str(run_dir))
+
+        envelope_path = run_dir / "envelope.json"
+        if envelope_path.exists():
+            try:
+                data = json.loads(envelope_path.read_text())
+                info.command = data.get("command")
+                info.status = data.get("status")
+                if data.get("started_at"):
+                    info.started_at = datetime.fromisoformat(data["started_at"])
+                if data.get("finished_at"):
+                    info.finished_at = datetime.fromisoformat(data["finished_at"])
+            except Exception:
+                pass
+
+        return info
+
+
+# Module-level convenience functions
+_lister: RunLister | None = None
+
+
+def _get_lister() -> RunLister:
+    """Get or create the global run lister."""
+    global _lister
+    if _lister is None:
+        _lister = RunLister()
+    return _lister
+
+
+def list_runs(limit: int = 50) -> list[RunInfo]:
+    """List recent runs, newest first."""
+    return _get_lister().list_runs(limit)
+
+
+def get_run(run_id: str) -> RunInfo | None:
+    """Get a specific run by ID or prefix."""
+    return _get_lister().get_run(run_id)

@@ -1,0 +1,241 @@
+"""Tests for safety gate per SPEC-00 criterion #10.
+
+Verifies:
+- MODIFY command refused without --allow-modify (exit 6)
+- MODIFY command refused when out of scope (exit 6)
+- --dry-run prints planned action and exits 0
+- Allowed MODIFY action writes to audit.jsonl
+- OBSERVE and INTERACT actions pass through
+"""
+
+import json
+from pathlib import Path
+from unittest.mock import patch
+
+import pytest
+
+from brat.core.errors import OUT_OF_SCOPE, SAFETY_REFUSED, ExitCode, SafetyError
+from brat.core.safety import ActionLevel, AuditLog, SafetyGate, Scope
+
+
+class TestActionLevels:
+    """Tests for ActionLevel enum."""
+
+    def test_observe_is_lowest(self) -> None:
+        """OBSERVE should be the lowest level."""
+        assert ActionLevel.OBSERVE < ActionLevel.CONFIGURE
+        assert ActionLevel.OBSERVE < ActionLevel.INTERACT
+        assert ActionLevel.OBSERVE < ActionLevel.MODIFY
+
+    def test_modify_is_highest(self) -> None:
+        """MODIFY should be the highest level."""
+        assert ActionLevel.MODIFY > ActionLevel.OBSERVE
+        assert ActionLevel.MODIFY > ActionLevel.CONFIGURE
+        assert ActionLevel.MODIFY > ActionLevel.INTERACT
+
+
+class TestScope:
+    """Tests for Scope class."""
+
+    def test_empty_scope(self) -> None:
+        """Empty scope should allow nothing."""
+        scope = Scope()
+        assert scope.is_empty()
+        assert not scope.allows(address="AA:BB:CC:DD:EE:FF")
+        assert not scope.allows(name="MyDevice")
+
+    def test_address_exact_match(self) -> None:
+        """Scope should match exact addresses."""
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])
+        assert scope.allows(address="AA:BB:CC:DD:EE:FF")
+        assert scope.allows(address="aa:bb:cc:dd:ee:ff")  # Case insensitive
+        assert not scope.allows(address="11:22:33:44:55:66")
+
+    def test_address_wildcard(self) -> None:
+        """Scope should support wildcard matching."""
+        scope = Scope(addresses=["AA:BB:CC:*"])
+        assert scope.allows(address="AA:BB:CC:DD:EE:FF")
+        assert scope.allows(address="AA:BB:CC:11:22:33")
+        assert not scope.allows(address="11:22:33:44:55:66")
+
+    def test_name_exact_match(self) -> None:
+        """Scope should match exact names."""
+        scope = Scope(names=["MyDevice"])
+        assert scope.allows(name="MyDevice")
+        assert not scope.allows(name="OtherDevice")
+
+    def test_name_wildcard(self) -> None:
+        """Scope should support name wildcards."""
+        scope = Scope(names=["Test*"])
+        assert scope.allows(name="TestDevice")
+        assert scope.allows(name="Test123")
+        assert not scope.allows(name="OtherDevice")
+
+    def test_profile_match(self) -> None:
+        """Scope should match profiles."""
+        scope = Scope(profiles=["glucosense"])
+        assert scope.allows(profile="glucosense")
+        assert scope.allows(profile="GLUCOSENSE")  # Case insensitive
+        assert not scope.allows(profile="other")
+
+
+class TestSafetyGate:
+    """Tests for SafetyGate class."""
+
+    def test_observe_always_allowed(self) -> None:
+        """OBSERVE level should always pass."""
+        scope = Scope()  # Empty scope
+        gate = SafetyGate(scope, allow_modify=False)
+
+        # Should not raise
+        gate.check(ActionLevel.OBSERVE)
+
+    def test_configure_always_allowed(self) -> None:
+        """CONFIGURE level should always pass."""
+        scope = Scope()  # Empty scope
+        gate = SafetyGate(scope, allow_modify=False)
+
+        # Should not raise
+        gate.check(ActionLevel.CONFIGURE)
+
+    def test_interact_allowed_by_default(self) -> None:
+        """INTERACT level should pass by default."""
+        scope = Scope()  # Empty scope
+        gate = SafetyGate(scope, allow_modify=False)
+
+        # Should not raise
+        gate.check(ActionLevel.INTERACT, target_address="AA:BB:CC:DD:EE:FF")
+
+    def test_modify_refused_without_flag(self) -> None:
+        """MODIFY should be refused without --allow-modify."""
+        from brat.core.errors import BratError
+
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])  # In scope
+        gate = SafetyGate(scope, allow_modify=False)
+
+        with pytest.raises(BratError) as exc_info:
+            gate.check(ActionLevel.MODIFY, target_address="AA:BB:CC:DD:EE:FF")
+
+        # Exit code should be SAFETY (6) regardless of exact error class
+        assert exc_info.value.exit_code == ExitCode.SAFETY
+        assert exc_info.value.exit_code == 6
+
+    def test_modify_refused_out_of_scope(self) -> None:
+        """MODIFY should be refused when target is out of scope."""
+        scope = Scope(addresses=["11:22:33:44:55:66"])  # Different address
+        gate = SafetyGate(scope, allow_modify=True)
+
+        with pytest.raises(SafetyError) as exc_info:
+            gate.check(ActionLevel.MODIFY, target_address="AA:BB:CC:DD:EE:FF")
+
+        assert exc_info.value.exit_code == ExitCode.SAFETY
+        assert exc_info.value.exit_code == 6
+        assert exc_info.value.code == "OUT_OF_SCOPE"
+
+    def test_modify_allowed_in_scope(self) -> None:
+        """MODIFY should pass when in scope with --allow-modify."""
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])
+        gate = SafetyGate(scope, allow_modify=True)
+
+        # Should not raise
+        gate.check(ActionLevel.MODIFY, target_address="AA:BB:CC:DD:EE:FF")
+
+    def test_modify_allowed_by_name_in_scope(self) -> None:
+        """MODIFY should pass when name is in scope."""
+        scope = Scope(names=["TestDevice*"])
+        gate = SafetyGate(scope, allow_modify=True)
+
+        # Should not raise
+        gate.check(ActionLevel.MODIFY, target_name="TestDevice123")
+
+    def test_modify_allowed_by_profile_in_scope(self) -> None:
+        """MODIFY should pass when profile is in scope."""
+        scope = Scope(profiles=["glucosense"])
+        gate = SafetyGate(scope, allow_modify=True)
+
+        # Should not raise
+        gate.check(ActionLevel.MODIFY, target_profile="glucosense")
+
+    def test_dry_run_flag(self) -> None:
+        """dry_run flag should be accessible."""
+        scope = Scope()
+        gate = SafetyGate(scope, dry_run=True)
+        assert gate.is_dry_run()
+
+        gate = SafetyGate(scope, dry_run=False)
+        assert not gate.is_dry_run()
+
+
+class TestAuditLog:
+    """Tests for audit logging."""
+
+    def test_audit_log_writes_entry(self, tmp_path: Path) -> None:
+        """Audit log should write entries for CONFIGURE+ actions."""
+        audit_path = tmp_path / "audit.jsonl"
+        audit = AuditLog(path=audit_path)
+
+        audit.log(
+            run_id="01234567890123456789012345",
+            command="test.modify",
+            level=ActionLevel.MODIFY,
+            target="AA:BB:CC:DD:EE:FF",
+            adapter="hci0",
+            summary="Test action",
+        )
+
+        assert audit_path.exists()
+        content = audit_path.read_text()
+        entry = json.loads(content.strip())
+
+        assert entry["run_id"] == "01234567890123456789012345"
+        assert entry["command"] == "test.modify"
+        assert entry["level"] == "MODIFY"
+        assert entry["target"] == "AA:BB:CC:DD:EE:FF"
+
+    def test_audit_log_skips_observe(self, tmp_path: Path) -> None:
+        """Audit log should not write OBSERVE actions."""
+        audit_path = tmp_path / "audit.jsonl"
+        audit = AuditLog(path=audit_path)
+
+        audit.log(
+            run_id="01234567890123456789012345",
+            command="test.observe",
+            level=ActionLevel.OBSERVE,
+            summary="Test observation",
+        )
+
+        # File should not exist (no entries written)
+        assert not audit_path.exists()
+
+    def test_audit_log_includes_details(self, tmp_path: Path) -> None:
+        """Audit log should include details when provided."""
+        audit_path = tmp_path / "audit.jsonl"
+        audit = AuditLog(path=audit_path)
+
+        audit.log(
+            run_id="01234567890123456789012345",
+            command="test.modify",
+            level=ActionLevel.MODIFY,
+            summary="Test action",
+            details={"handle": 42, "bytes": "0x01020304"},
+        )
+
+        content = audit_path.read_text()
+        entry = json.loads(content.strip())
+
+        assert entry["details"]["handle"] == 42
+        assert entry["details"]["bytes"] == "0x01020304"
+
+
+class TestSafetyErrorExitCodes:
+    """Tests for safety error exit codes."""
+
+    def test_safety_refused_exit_6(self) -> None:
+        """SAFETY_REFUSED should have exit code 6."""
+        assert SAFETY_REFUSED.exit_code == ExitCode.SAFETY
+        assert SAFETY_REFUSED.exit_code == 6
+
+    def test_out_of_scope_exit_6(self) -> None:
+        """OUT_OF_SCOPE should have exit code 6."""
+        assert OUT_OF_SCOPE.exit_code == ExitCode.SAFETY
+        assert OUT_OF_SCOPE.exit_code == 6

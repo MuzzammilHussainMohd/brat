@@ -6,15 +6,17 @@ Provides global flags and middleware for all commands.
 
 from __future__ import annotations
 
+import os
 import sys
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Any, NoReturn
 
 import typer
 from rich.console import Console
 
 from ..core import BratConfig, BratError, create_context
+from ..core.errors import ExitCode, UsageError
 from ..core.safety import RESPONSIBLE_USE_NOTICE, accept_first_use_notice, check_first_use_notice
 from .banner import banner_text
 from .output import Output, OutputFormat
@@ -34,13 +36,15 @@ class State:
     def __init__(self) -> None:
         self.output: Output = Output()
         self.config: BratConfig = BratConfig()
-        self.verbose: bool = False
+        self.verbose: int = 0  # 0=normal, 1=verbose, -1=quiet
         self.debug: bool = False
         self.dry_run: bool = False
         self.adapter: str | None = None
         self.backend: str = "bluez"
         self.replay: Path | None = None
+        self.record: Path | None = None
         self.allow_modify: bool = False
+        self.output_file: Path | None = None
 
 
 state = State()
@@ -56,14 +60,16 @@ def version_callback(value: bool) -> None:
         raise typer.Exit()
 
 
-def _get_format(format_str: str | None) -> OutputFormat:
-    """Convert format string to OutputFormat enum."""
-    if format_str is None:
+def _detect_format() -> OutputFormat:
+    """Auto-detect output format based on TTY."""
+    if sys.stdout.isatty():
         return OutputFormat.TEXT
-    try:
-        return OutputFormat(format_str.lower())
-    except ValueError:
-        return OutputFormat.TEXT
+    return OutputFormat.JSON
+
+
+def _is_plain_requested() -> bool:
+    """Check if plain output is requested via NO_COLOR or BRAT_PLAIN."""
+    return os.environ.get("NO_COLOR", "") != "" or os.environ.get("BRAT_PLAIN", "") != ""
 
 
 @app.callback()
@@ -79,13 +85,21 @@ def main(
             help="Show version and exit",
         ),
     ] = False,
-    format: Annotated[
+    format_opt: Annotated[
         str | None,
         typer.Option(
             "--format",
             "-f",
-            help="Output format: text, json, jsonl",
+            help="Output format: text, json, jsonl (default: text on TTY, json otherwise)",
             envvar="BRAT_FORMAT",
+        ),
+    ] = None,
+    output_file: Annotated[
+        Path | None,
+        typer.Option(
+            "--output",
+            "-o",
+            help="Write output to file instead of stdout",
         ),
     ] = None,
     plain: Annotated[
@@ -102,6 +116,14 @@ def main(
             "--verbose",
             "-v",
             help="Verbose output",
+        ),
+    ] = False,
+    quiet: Annotated[
+        bool,
+        typer.Option(
+            "--quiet",
+            "-q",
+            help="Quiet output (errors only)",
         ),
     ] = False,
     debug: Annotated[
@@ -132,6 +154,13 @@ def main(
         typer.Option(
             "--replay",
             help="Replay session file (sets backend to replay)",
+        ),
+    ] = None,
+    record: Annotated[
+        Path | None,
+        typer.Option(
+            "--record",
+            help="Record session to file",
         ),
     ] = None,
     dry_run: Annotated[
@@ -169,17 +198,46 @@ def main(
     # Load config
     state.config = BratConfig.load(config_file)
 
-    # Apply config defaults, then CLI overrides
-    output_format = _get_format(format or state.config.output.default_format)
-    is_plain = plain or state.config.output.plain
+    # Determine format: explicit > config > auto-detect
+    if format_opt:
+        try:
+            output_format = OutputFormat(format_opt.lower())
+        except ValueError:
+            raise UsageError(
+                code="INVALID_FORMAT",
+                message=f"Invalid format: {format_opt}",
+                hint="Valid formats: text, json, jsonl",
+            ) from None
+    elif state.config.output.default_format:
+        output_format = OutputFormat(state.config.output.default_format)
+    else:
+        output_format = _detect_format()
+
+    # Plain mode: CLI flag, env var, or config
+    is_plain = plain or _is_plain_requested() or state.config.output.plain
+
+    # Setup output file if specified
+    output_handle: Any = None
+    if output_file:
+        output_handle = output_file.open("w")
+        state.output_file = output_file
 
     # Setup output
-    state.output = Output(format=output_format, plain=is_plain)
-    state.verbose = verbose
+    state.output = Output(format=output_format, plain=is_plain, file=output_handle)
+
+    # Verbosity: -v increases, -q decreases
+    if verbose:
+        state.verbose = 1
+    elif quiet:
+        state.verbose = -1
+    else:
+        state.verbose = 0
+
     state.debug = debug
     state.dry_run = dry_run
     state.adapter = adapter
     state.allow_modify = allow_modify
+    state.record = record
 
     # Handle replay shortcut
     if replay:
@@ -197,7 +255,7 @@ def get_state() -> State:
     return state
 
 
-def handle_error(err: BratError) -> None:
+def handle_error(err: BratError) -> NoReturn:
     """Handle a BratError and exit with appropriate code."""
     state.output.error(err.message, err.hint)
     sys.exit(err.exit_code)
@@ -216,7 +274,17 @@ def require_notice_accepted() -> None:
             console.print("[green]Notice accepted.[/]\n")
         else:
             console.print("[red]Notice declined. BRAT cannot run without acceptance.[/]")
-            raise typer.Exit(1)
+            sys.exit(ExitCode.USAGE)
+
+
+def _get_version() -> str:
+    """Get BRAT version string."""
+    try:
+        from .. import __version__
+
+        return __version__
+    except ImportError:
+        return "0.0.0"
 
 
 def _build_cli_commands() -> None:
@@ -225,22 +293,16 @@ def _build_cli_commands() -> None:
     This is the bridge between the command layer (no typer imports)
     and the CLI layer (typer-based).
     """
-    from datetime import datetime
-
     from ..commands.base import run_async
     from ..model.envelope import Envelope, Status, ToolInfo
-
-    def _get_version() -> str:
-        try:
-            from .. import __version__
-
-            return __version__
-        except ImportError:
-            return "0.0.0"
 
     # Create adapter subcommand group
     adapter_app = typer.Typer(name="adapter", help="Manage BLE adapters", no_args_is_help=True)
     app.add_typer(adapter_app)
+
+    # Create runs subcommand group
+    runs_app = typer.Typer(name="runs", help="Manage run evidence", no_args_is_help=True)
+    app.add_typer(runs_app)
 
     # Build adapter.list command
     @adapter_app.command("list")
@@ -313,6 +375,7 @@ def _build_cli_commands() -> None:
     ) -> None:
         """Show details for a specific adapter."""
         from ..commands.adapter import AdapterShowCommand, AdapterShowRequest
+        from ..core.errors import TargetError
 
         cmd = AdapterShowCommand()
 
@@ -327,14 +390,14 @@ def _build_cli_commands() -> None:
             )
             outcome = run_async(cmd.run(AdapterShowRequest(adapter_id=adapter_id), ctx))
 
-        if outcome.status == "error":
-            state.output.error(f"Adapter not found: {adapter_id}")
-            raise typer.Exit(1)
+        if outcome.status == "error" or outcome.data is None or not outcome.data.found:
+            raise TargetError(
+                code="ADAPTER_NOT_FOUND",
+                message=f"Adapter not found: {adapter_id}",
+                hint="Run: brat adapter list",
+            )
 
         result = outcome.data
-        if result is None or not result.found:
-            state.output.error(f"Adapter not found: {adapter_id}")
-            raise typer.Exit(1)
 
         if state.output.is_json:
             state.output.print_json(result.adapter)
@@ -365,47 +428,138 @@ def _build_cli_commands() -> None:
     def schema_cli(
         name: Annotated[
             str | None,
-            typer.Argument(help="Schema name (or omit to list available)"),
+            typer.Argument(help="Command name for schema (omit to list available)"),
         ] = None,
+        models: Annotated[
+            bool,
+            typer.Option(
+                "--models",
+                "-m",
+                help="Show data model schema instead of command schema",
+            ),
+        ] = False,
     ) -> None:
-        """Output JSON schema for a BRAT type."""
-        from ..commands.schema import SchemaCommand, SchemaRequest, list_schemas
+        """Output JSON schema for a command or data model.
 
-        if name is None:
-            schemas = list_schemas()
-            if state.output.is_json:
-                state.output.print_json({"schemas": schemas})
-            else:
-                state.output.info("Available schemas:")
-                for s in schemas:
-                    state.output.console.print(f"  {s}")
-            return
-
-        cmd = SchemaCommand()
-        ctx = create_context(
-            adapter=state.adapter,
-            backend=state.backend,
-            replay=state.replay,
-            dry_run=state.dry_run,
-            allow_modify=state.allow_modify,
-            store=False,
-        )
-        outcome = run_async(cmd.run(SchemaRequest(name=name), ctx))
-
-        if outcome.status == "error":
-            state.output.error(outcome.errors[0]["message"])
-            if outcome.errors[0].get("hint"):
-                state.output.info(outcome.errors[0]["hint"])
-            raise typer.Exit(1)
-
-        result = outcome.data
-        if result is None:
-            state.output.error("No schema returned")
-            raise typer.Exit(1)
-
+        Without arguments, lists available commands and models.
+        With a command name, outputs Envelope[ResultModel] schema.
+        With --models and a model name, outputs the model schema.
+        """
         import json
 
-        state.output.console.print(json.dumps(result.json_schema, indent=2))
+        from ..commands.schema import (
+            get_command_schema,
+            get_model_schema,
+            list_command_schemas,
+            list_model_schemas,
+        )
+
+        # List mode
+        if name is None:
+            commands = list_command_schemas()
+            model_list = list_model_schemas()
+            if state.output.is_json:
+                state.output.print_json({"commands": commands, "models": model_list})
+            else:
+                state.output.info("Commands (use: brat schema <name>):")
+                for c in commands:
+                    state.output.console.print(f"  {c}")
+                state.output.info("\nModels (use: brat schema --models <name>):")
+                for m in model_list:
+                    state.output.console.print(f"  {m}")
+            return
+
+        # Model schema mode
+        if models:
+            schema = get_model_schema(name)
+            if schema is None:
+                available = ", ".join(list_model_schemas())
+                raise UsageError(
+                    code="UNKNOWN_MODEL",
+                    message=f"Unknown model: {name}",
+                    hint=f"Available models: {available}",
+                )
+            state.output.console.print(json.dumps(schema, indent=2))
+            return
+
+        # Command schema mode (default)
+        schema = get_command_schema(name)
+        if schema is None:
+            available = ", ".join(list_command_schemas())
+            raise UsageError(
+                code="UNKNOWN_COMMAND",
+                message=f"Unknown command: {name}",
+                hint=f"Available commands: {available}",
+            )
+        state.output.console.print(json.dumps(schema, indent=2))
+
+    # Build runs.list command
+    @runs_app.command("list")
+    def runs_list_cli(
+        limit: Annotated[
+            int,
+            typer.Option("--limit", "-n", help="Maximum runs to show"),
+        ] = 20,
+    ) -> None:
+        """List recent runs."""
+        from ..core.evidence import list_runs
+
+        runs = list_runs(limit=limit)
+
+        if state.output.is_json:
+            state.output.print_json({"runs": [r.model_dump() for r in runs]})
+            return
+
+        if not runs:
+            state.output.info("No runs found")
+            return
+
+        from rich.table import Table
+
+        table = Table(title="Recent Runs")
+        table.add_column("Run ID", style="cyan")
+        table.add_column("Command")
+        table.add_column("Status")
+        table.add_column("Started")
+
+        for run in runs:
+            table.add_row(
+                run.run_id[:12],
+                run.command or "-",
+                run.status or "-",
+                run.started_at.isoformat() if run.started_at else "-",
+            )
+
+        state.output.console.print(table)
+
+    # Build runs.show command
+    @runs_app.command("show")
+    def runs_show_cli(
+        run_id: Annotated[str, typer.Argument(help="Run ID (prefix match allowed)")],
+    ) -> None:
+        """Show details for a specific run."""
+        from ..core.evidence import get_run
+
+        run = get_run(run_id)
+
+        if run is None:
+            raise UsageError(
+                code="RUN_NOT_FOUND",
+                message=f"Run not found: {run_id}",
+                hint="Run: brat runs list",
+            )
+
+        if state.output.is_json:
+            state.output.print_json(run.model_dump())
+            return
+
+        state.output.info(f"Run: {run.run_id}")
+        state.output.console.print(f"  Command: {run.command or '-'}")
+        state.output.console.print(f"  Status: {run.status or '-'}")
+        state.output.console.print(
+            f"  Started: {run.started_at.isoformat() if run.started_at else '-'}"
+        )
+        state.output.console.print(f"  Dir: {run.path}")
 
 
 # CLI entry point
@@ -420,4 +574,4 @@ def cli() -> None:
         handle_error(e)
     except KeyboardInterrupt:
         state.output.info("\nInterrupted.")
-        sys.exit(130)
+        sys.exit(ExitCode.INTERRUPTED)

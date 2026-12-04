@@ -10,13 +10,13 @@ using a virtual controller. This enables:
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability
+from .base import Capability, Connection
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -120,7 +120,7 @@ class VirtualBackend:
         self,
         timeout: float = 10.0,
         active: bool = True,
-    ) -> AsyncIterator[AdvRecord]:
+    ) -> AsyncGenerator[AdvRecord, None]:
         for adv in self._scan_results:
             yield adv
             await asyncio.sleep(0.01)
@@ -143,7 +143,7 @@ class VirtualBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> VirtualConnection:
+    ) -> Connection:
         if self._device is None:
             raise RuntimeError("Backend not opened")
 
@@ -263,7 +263,7 @@ class VirtualConnection:
     async def subscribe(
         self,
         char: Characteristic | str,
-    ) -> AsyncIterator[bytes]:
+    ) -> AsyncGenerator[bytes, None]:
         if self._peer is None:
             await self.discover_services()
 

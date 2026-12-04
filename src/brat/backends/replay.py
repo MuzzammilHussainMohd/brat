@@ -8,14 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability
+from .base import Capability, Connection
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -84,7 +84,7 @@ class ReplayBackend:
         self,
         timeout: float = 10.0,
         active: bool = True,
-    ) -> AsyncIterator[AdvRecord]:
+    ) -> AsyncGenerator[AdvRecord, None]:
         adv_events = self._get_events("advertisement")
 
         for event in adv_events:
@@ -118,7 +118,7 @@ class ReplayBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> ReplayConnection:
+    ) -> Connection:
         return ReplayConnection(address, self._events, self._event_index)
 
 
@@ -226,7 +226,7 @@ class ReplayConnection:
     async def subscribe(
         self,
         char: Characteristic | str,
-    ) -> AsyncIterator[bytes]:
+    ) -> AsyncGenerator[bytes, None]:
         uuid = char.uuid if isinstance(char, Characteristic) else char
 
         for event in self._events[self._event_index :]:

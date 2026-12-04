@@ -22,13 +22,14 @@ class AdvRecord(BaseModel):
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
+    address: BdAddr
     ts: datetime = Field(default_factory=_utcnow)
     rssi: int | None = None
     tx_power: int | None = None
     connectable: bool | None = None
     legacy: bool | None = None
 
-    local_name: str | None = None
+    name: str | None = None
     service_uuids: list[str] = Field(default_factory=list)
     service_data: Annotated[
         dict[str, bytes],
@@ -72,11 +73,11 @@ class Device(BaseModel):
     ] = Field(default_factory=list)
 
     @property
-    def name(self) -> str | None:
+    def latest_name(self) -> str | None:
         """Most recent advertised name, if any."""
         for record in reversed(self.adv):
-            if record.local_name:
-                return record.local_name
+            if record.name:
+                return record.name
         return None
 
     @property

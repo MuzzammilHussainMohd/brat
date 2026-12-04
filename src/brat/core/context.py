@@ -233,7 +233,7 @@ class RunContext:
 
 
 class _DefaultBackendFactory:
-    """Default backend factory using lazy imports."""
+    """Default backend factory delegating to backends module."""
 
     def create(
         self,
@@ -241,22 +241,9 @@ class _DefaultBackendFactory:
         adapter: AdapterInfo | None = None,
         replay_path: Path | None = None,
     ) -> RadioBackend:
-        if backend_type == "replay":
-            from ..backends.replay import ReplayBackend
+        from ..backends import create_backend
 
-            if replay_path is None:
-                raise ValueError("replay backend requires replay_path")
-            return ReplayBackend(replay_path)
-
-        if backend_type == "virtual":
-            from ..backends.virtual import VirtualBackend
-
-            return VirtualBackend()
-
-        # Default to bluez
-        from ..backends.bluez import BlueZBackend
-
-        return BlueZBackend()
+        return create_backend(backend_type, adapter, replay_path)
 
 
 def create_context(

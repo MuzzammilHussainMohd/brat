@@ -6,7 +6,7 @@ NO typer/rich/bleak imports here - pure command logic only.
 
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 
@@ -21,7 +21,7 @@ if TYPE_CHECKING:
 class AdapterListResult(BaseModel):
     """Result of adapter.list command."""
 
-    adapters: list[dict]
+    adapters: list[dict[str, Any]]
     count: int
 
 
@@ -55,7 +55,7 @@ class AdapterShowRequest(BaseModel):
 class AdapterShowResult(BaseModel):
     """Result of adapter.show command."""
 
-    adapter: dict | None
+    adapter: dict[str, Any] | None
     found: bool
 
 

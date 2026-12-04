@@ -7,7 +7,7 @@ It wraps bleak to provide a consistent interface.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING
 
 from bleak import BleakClient, BleakScanner
@@ -18,7 +18,7 @@ from bleak.backends.scanner import AdvertisementData
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability, SessionRecorder
+from .base import Capability, Connection, SessionRecorder
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -57,7 +57,7 @@ class BlueZBackend:
         self,
         timeout: float = 10.0,
         active: bool = True,
-    ) -> AsyncIterator[AdvRecord]:
+    ) -> AsyncGenerator[AdvRecord, None]:
         if self._recorder:
             self._recorder.record_scan_start(active, timeout)
 
@@ -96,7 +96,7 @@ class BlueZBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> BlueZConnection:
+    ) -> Connection:
         if self._recorder:
             self._recorder.record_connect(address)
 
@@ -186,9 +186,9 @@ class BlueZConnection:
         value = await self._client.read_gatt_char(uuid)
 
         if self._recorder:
-            self._recorder.record_read(uuid, value)
+            self._recorder.record_read(uuid, bytes(value))
 
-        return value
+        return bytes(value)
 
     async def write_characteristic(
         self,
@@ -206,7 +206,7 @@ class BlueZConnection:
     async def subscribe(
         self,
         char: Characteristic | str,
-    ) -> AsyncIterator[bytes]:
+    ) -> AsyncGenerator[bytes, None]:
         uuid = char.uuid if isinstance(char, Characteristic) else char
         queue: asyncio.Queue[bytes] = asyncio.Queue()
 
@@ -231,12 +231,16 @@ class BlueZConnection:
         self,
         desc: Descriptor | str,
     ) -> bytes:
+        handle: int
         if isinstance(desc, Descriptor):
+            if desc.handle is None:
+                raise ValueError(f"Descriptor {desc.uuid} has no handle")
             handle = desc.handle
         else:
-            handle = int(desc) if desc.isdigit() else desc
+            handle = int(desc)
 
-        return await self._client.read_gatt_descriptor(handle)
+        value = await self._client.read_gatt_descriptor(handle)
+        return bytes(value)
 
 
 def _bleak_to_adv_record(device: BLEDevice, adv_data: AdvertisementData) -> AdvRecord:
@@ -248,7 +252,7 @@ def _bleak_to_adv_record(device: BLEDevice, adv_data: AdvertisementData) -> AdvR
         ),
         rssi=adv_data.rssi,
         name=adv_data.local_name,
-        manufacturer_data=dict(adv_data.manufacturer_data),
+        manufacturer_data={k: bytes(v) for k, v in adv_data.manufacturer_data.items()},
         service_uuids=list(adv_data.service_uuids),
         service_data={k: bytes(v) for k, v in adv_data.service_data.items()},
         tx_power=adv_data.tx_power,

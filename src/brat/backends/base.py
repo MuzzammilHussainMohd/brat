@@ -8,7 +8,7 @@ before attempting an operation.
 from __future__ import annotations
 
 from abc import abstractmethod
-from collections.abc import AsyncIterator
+from collections.abc import AsyncGenerator
 from enum import Flag, auto
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
@@ -93,11 +93,11 @@ class RadioBackend(Protocol):
         ...
 
     @abstractmethod
-    async def scan(
+    def scan(
         self,
         timeout: float = 10.0,
         active: bool = True,
-    ) -> AsyncIterator[AdvRecord]:
+    ) -> AsyncGenerator[AdvRecord, None]:
         """Scan for BLE advertisements.
 
         Args:
@@ -189,10 +189,10 @@ class Connection(Protocol):
         ...
 
     @abstractmethod
-    async def subscribe(
+    def subscribe(
         self,
         char: Characteristic | str,
-    ) -> AsyncIterator[bytes]:
+    ) -> AsyncGenerator[bytes, None]:
         """Subscribe to characteristic notifications/indications.
 
         Args:

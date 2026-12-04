@@ -57,3 +57,22 @@ __all__ = [
     "SessionRecorder",
     "create_backend",
 ]
+
+
+def _verify_protocol_compliance() -> None:
+    """Verify backend classes satisfy RadioBackend Protocol.
+
+    This runs at module import time and is also checked by mypy --strict.
+    """
+    from .bluez import BlueZBackend
+    from .replay import ReplayBackend
+    from .virtual import VirtualBackend
+
+    _bluez: RadioBackend = BlueZBackend()
+    _replay: RadioBackend = ReplayBackend(Path("/dev/null"))
+    _virtual: RadioBackend = VirtualBackend()
+
+    del _bluez, _replay, _virtual
+
+
+_verify_protocol_compliance()

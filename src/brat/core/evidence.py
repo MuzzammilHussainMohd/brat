@@ -50,6 +50,9 @@ class EvidenceStore:
         self.run_id = run_id
         self.enabled = enabled
 
+        self._dir: Path | None
+        self._log_file: Path | None
+
         if enabled:
             today = datetime.now(UTC).strftime("%Y%m%d")
             self._base = base_dir or (_data_dir() / "runs")
@@ -211,6 +214,7 @@ class RunLister:
             if run_dir.exists():
                 envelope_path = run_dir / "envelope.json"
                 if envelope_path.exists():
-                    return json.loads(envelope_path.read_text())
+                    result: dict[str, Any] = json.loads(envelope_path.read_text())
+                    return result
 
         return None

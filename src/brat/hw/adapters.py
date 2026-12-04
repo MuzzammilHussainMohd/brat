@@ -66,7 +66,6 @@ async def _discover_bluez_adapters() -> list[AdapterInfo]:
                 stable_id=stable_id,
                 address=BdAddr(value=address.upper(), type=addr_type) if address else None,
                 bus=bus,
-                name=_read_sysfs(hci_dir / "name"),
                 manufacturer=_read_sysfs(hci_dir / "manufacturer"),
             )
         )

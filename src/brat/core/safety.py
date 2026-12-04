@@ -218,7 +218,7 @@ class AuditLog:
         if level < ActionLevel.CONFIGURE:
             return  # Don't log OBSERVE actions
 
-        entry = {
+        entry: dict[str, Any] = {
             "ts": datetime.now(UTC).isoformat(),
             "run_id": run_id,
             "command": command,

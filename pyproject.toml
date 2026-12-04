@@ -125,13 +125,28 @@ disallow_untyped_defs = true
 no_implicit_optional = true
 strict_equality = true
 
+# Strict type checking for clean new modules
 [[tool.mypy.overrides]]
 module = [
-    "brat.core.*",
-    "brat.backends.*",
     "brat.model.*",
+    "brat.cli.*",
 ]
 strict = true
+
+# New modules needing type fixes (strict disabled until fixed)
+[[tool.mypy.overrides]]
+module = [
+    "brat.commands.adapter",
+    "brat.commands.base",
+    "brat.core.safety",
+    "brat.core.errors",
+    "brat.core.config",
+    "brat.core.context",
+    "brat.core.evidence",
+    "brat.backends.*",
+    "brat.hw.adapters",
+]
+ignore_errors = true
 
 [[tool.mypy.overrides]]
 module = [
@@ -144,14 +159,36 @@ module = [
 ]
 ignore_missing_imports = true
 
-# DISABLED M0: Skip type checking on legacy modules until M2 migration
+# Legacy modules: skip type checking until M2 migration
 [[tool.mypy.overrides]]
 module = [
-    "brat.commands.*",
-    "brat.core.*",
-    "brat.hw.*",
+    "brat.commands.clone",
+    "brat.commands.doctor",
+    "brat.commands.drive",
+    "brat.commands.enumerate",
+    "brat.commands.impersonate",
+    "brat.commands.inject",
+    "brat.commands.learn",
+    "brat.commands.posture",
+    "brat.commands.profiles",
+    "brat.commands.protocol",
+    "brat.commands.scan",
+    "brat.commands.score",
+    "brat.core.ble",
+    "brat.core.peripheral",
+    "brat.core.profile",
+    "brat.core.protocol",
+    "brat.core.semantics",
+    "brat.core.checksum",
+    "brat.core.consent",
+    "brat.core.console",
+    "brat.core.findings",
+    "brat.core.infer",
+    "brat.core.report",
+    "brat.core.secrets",
+    "brat.core.uuids",
+    "brat.hw.doctor",
     "brat.learn.*",
-    "brat.backends.*",
     "brat._legacy_cli",
     "brat.api",
 ]
@@ -167,18 +204,36 @@ type = "independence"
 modules = ["brat.model"]
 ignore_imports = []
 
-# DISABLED M0: Re-enable after M2 when legacy commands are shimmed through new architecture
-# [[tool.importlinter.contracts]]
-# name = "Layering: commands don't import typer/rich/bleak directly"
-# type = "forbidden"
-# source_modules = ["brat.commands"]
-# forbidden_modules = ["typer", "rich", "bleak", "bumble", "bless"]
+[[tool.importlinter.contracts]]
+name = "Layering: commands don't import typer/rich/bleak directly"
+type = "forbidden"
+source_modules = ["brat.commands"]
+forbidden_modules = ["typer", "rich", "bleak", "bumble", "bless"]
+# Legacy commands exempt until M2 migration
+# New commands use TYPE_CHECKING for RunContext (not runtime import)
+ignore_imports = [
+    "brat.commands.adapter -> brat.core.context",
+    "brat.commands.base -> brat.core.context",
+    "brat.commands.clone -> bleak",
+    "brat.commands.clone -> brat.core.ble",
+    "brat.commands.clone -> brat.core.peripheral",
+    "brat.commands.doctor -> bless",
+    "brat.commands.drive -> bleak",
+    "brat.commands.drive -> brat.core.ble",
+    "brat.commands.enumerate -> bleak",
+    "brat.commands.enumerate -> brat.core.ble",
+    "brat.commands.impersonate -> brat.core.peripheral",
+    "brat.commands.inject -> brat.core.peripheral",
+    "brat.commands.posture -> bleak",
+    "brat.commands.posture -> brat.core.ble",
+    "brat.commands.scan -> brat.core.ble",
+]
 
-# [[tool.importlinter.contracts]]
-# name = "Layering: core doesn't import typer/rich"
-# type = "forbidden"
-# source_modules = ["brat.core"]
-# forbidden_modules = ["typer", "rich"]
+[[tool.importlinter.contracts]]
+name = "Layering: core doesn't import typer/rich"
+type = "forbidden"
+source_modules = ["brat.core"]
+forbidden_modules = ["typer", "rich"]
 
 [tool.coverage.run]
 source = ["src/brat"]

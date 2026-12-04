@@ -11,7 +11,7 @@ from typing import TYPE_CHECKING
 from pydantic import BaseModel
 
 from ..core.safety import ActionLevel
-from ..hw import discover_adapters
+from ..hw.adapters import discover_adapters
 from .base import CommandOutcome, EmptyRequest, register_command
 
 if TYPE_CHECKING:

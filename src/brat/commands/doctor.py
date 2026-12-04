@@ -231,7 +231,7 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
                 "bless",
                 False,
                 detail="not installed",
-                fix="pip install 'brat-ble[peripheral]'  (or: pip install bless)",
+                fix="uv sync --extra peripheral",
                 fatal_for=["impersonate", "inject"],
             )
         )

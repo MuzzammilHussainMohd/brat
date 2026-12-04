@@ -56,13 +56,16 @@ class VirtualBackend:
             from bumble.device import Device
             from bumble.host import Host
             from bumble.link import LocalLink
-            from bumble.transport import AsyncPipeSink, AsyncPipeSource
+            from bumble.transport import (  # type: ignore[attr-defined]
+                AsyncPipeSink,
+                AsyncPipeSource,
+            )
         except ImportError as e:
             raise ImportError(
                 "Bumble is required for the virtual backend. Install with: pip install bumble"
             ) from e
 
-        self._link = LocalLink()
+        self._link = LocalLink()  # type: ignore[no-untyped-call]  # bumble API
 
         self._controller = Controller(
             "brat-controller",
@@ -71,7 +74,7 @@ class VirtualBackend:
             link=self._link,
         )
 
-        host = Host(
+        host = Host(  # type: ignore[call-arg]  # bumble API
             self._controller,
             self._controller.host_source,
             self._controller.host_sink,
@@ -182,7 +185,7 @@ class VirtualConnection:
             return self._services
 
         if self._peer is None:
-            from bumble.gatt import Client as GattClient
+            from bumble.gatt import Client as GattClient  # type: ignore[attr-defined]  # bumble API
 
             self._peer = GattClient(self._connection)
             await self._peer.discover_services()

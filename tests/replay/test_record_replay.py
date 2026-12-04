@@ -157,3 +157,106 @@ class TestReplayBackend:
 
         backend = ReplayBackend(Path("/dev/null"))
         assert backend.name == "replay"
+
+
+class TestRecordReplayRoundtrip:
+    """Tests for record/replay roundtrip per criterion #8."""
+
+    def test_roundtrip_identical_envelope(self, tmp_path: Path) -> None:
+        """Record with --record, replay with --backend replay → same envelope data."""
+        import asyncio
+
+        from brat.backends.replay import ReplayBackend
+        from brat.core.evidence import SessionWriter
+
+        # Create a recorded session with scan results
+        session_path = tmp_path / "session.jsonl"
+        writer = SessionWriter(session_path)
+
+        # Record scan with 2 advertisements
+        writer.write("scan_start", active=True, timeout=5.0)
+        writer.write(
+            "advertisement",
+            address="AA:BB:CC:DD:EE:FF",
+            address_type="public",
+            rssi=-45,
+            name="TestDevice1",
+            manufacturer_data={},
+            service_uuids=["0000180f-0000-1000-8000-00805f9b34fb"],
+            service_data={},
+            tx_power=None,
+            connectable=True,
+        )
+        writer.write(
+            "advertisement",
+            address="11:22:33:44:55:66",
+            address_type="random_static",
+            rssi=-60,
+            name="TestDevice2",
+            manufacturer_data={"76": "0215deadbeef"},
+            service_uuids=[],
+            service_data={},
+            tx_power=-10,
+            connectable=False,
+        )
+        writer.write("scan_end")
+        writer.close()
+
+        # Replay the session
+        backend = ReplayBackend(session_path)
+        asyncio.run(backend.open())
+
+        # Scan should return the same advertisements
+        advs = []
+        async def collect_advs():
+            async for adv in backend.scan(timeout=1.0):
+                advs.append(adv)
+
+        asyncio.run(collect_advs())
+        asyncio.run(backend.close())
+
+        # Verify we got 2 advertisements with correct data
+        assert len(advs) == 2
+
+        adv1 = next((a for a in advs if a.address.value == "AA:BB:CC:DD:EE:FF"), None)
+        assert adv1 is not None
+        assert adv1.rssi == -45
+        assert adv1.name == "TestDevice1"
+
+        adv2 = next((a for a in advs if a.address.value == "11:22:33:44:55:66"), None)
+        assert adv2 is not None
+        assert adv2.rssi == -60
+        assert adv2.name == "TestDevice2"
+        assert adv2.tx_power == -10
+        assert adv2.connectable is False
+
+    def test_roundtrip_connection_and_read(self, tmp_path: Path) -> None:
+        """Record connection with reads, replay returns same data."""
+        import asyncio
+
+        from brat.backends.replay import ReplayBackend
+        from brat.core.evidence import SessionWriter
+
+        # Create a recorded session with connection and reads
+        session_path = tmp_path / "session.jsonl"
+        writer = SessionWriter(session_path)
+
+        writer.write("connect", address="AA:BB:CC:DD:EE:FF")
+        writer.write("connected", address="AA:BB:CC:DD:EE:FF")
+        writer.write("read", uuid="00002a19-0000-1000-8000-00805f9b34fb", value=b"\x64")  # Battery 100%
+        writer.write("disconnect", address="AA:BB:CC:DD:EE:FF")
+        writer.close()
+
+        # Replay the session
+        backend = ReplayBackend(session_path)
+        asyncio.run(backend.open())
+
+        # Connect and read
+        conn = asyncio.run(backend.connect("AA:BB:CC:DD:EE:FF"))
+        assert conn.connected
+
+        value = asyncio.run(conn.read_characteristic("00002a19-0000-1000-8000-00805f9b34fb"))
+        assert value == b"\x64"  # Same as recorded
+
+        asyncio.run(conn.disconnect())
+        asyncio.run(backend.close())

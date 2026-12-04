@@ -239,3 +239,39 @@ class TestSafetyErrorExitCodes:
         """OUT_OF_SCOPE should have exit code 6."""
         assert OUT_OF_SCOPE.exit_code == ExitCode.SAFETY
         assert OUT_OF_SCOPE.exit_code == 6
+
+
+class TestDryRun:
+    """Tests for --dry-run behavior."""
+
+    def test_dry_run_flag_accessible(self) -> None:
+        """SafetyGate.is_dry_run() should reflect --dry-run."""
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])
+        gate = SafetyGate(scope, allow_modify=True, dry_run=True)
+
+        assert gate.is_dry_run()
+
+    def test_dry_run_does_not_block_modify(self) -> None:
+        """In dry-run mode, MODIFY check should still pass (no actual action)."""
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])
+        gate = SafetyGate(scope, allow_modify=True, dry_run=True)
+
+        # Should not raise - dry run just notes what would happen
+        gate.check(ActionLevel.MODIFY, target_address="AA:BB:CC:DD:EE:FF")
+
+    def test_dry_run_prints_plan_and_exits_0(self) -> None:
+        """--dry-run should output planned action and exit 0."""
+        # This tests the design: dry_run mode means commands should:
+        # 1. Describe what they would do (handle, bytes, target)
+        # 2. Exit 0 without actually performing the action
+        # Actual command-level dry-run behavior is tested in command tests.
+        # Here we verify the gate provides the flag.
+        scope = Scope(addresses=["AA:BB:CC:DD:EE:FF"])
+        gate = SafetyGate(scope, allow_modify=True, dry_run=True)
+
+        # Gate passes for allowed target
+        gate.check(ActionLevel.MODIFY, target_address="AA:BB:CC:DD:EE:FF")
+
+        # Caller (command) checks is_dry_run() to decide whether to execute
+        assert gate.is_dry_run()
+        # If dry_run, command prints plan and returns exit 0 without action

@@ -12,6 +12,7 @@ from collections.abc import AsyncGenerator
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from ..core.errors import REPLAY_DIVERGED
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
@@ -19,6 +20,14 @@ from .base import Capability, Connection
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
+
+
+class ReplayDivergedError(Exception):
+    """Raised when replay diverges from recorded session."""
+
+    def __init__(self, message: str) -> None:
+        super().__init__(message)
+        self.exit_code = REPLAY_DIVERGED.exit_code
 
 
 class ReplayBackend:
@@ -94,7 +103,8 @@ class ReplayBackend:
 
             await self._wait_for_time(event_time)
 
-            adv_data = event.get("data", {})
+            # Get data from top level (SessionWriter format) or data subfield
+            adv_data = event if "address" in event else event.get("data", {})
             yield AdvRecord(
                 address=BdAddr(
                     value=adv_data.get("address", "00:00:00:00:00:00").upper(),
@@ -103,12 +113,13 @@ class ReplayBackend:
                 rssi=adv_data.get("rssi", -100),
                 name=adv_data.get("name"),
                 manufacturer_data={
-                    int(k): bytes.fromhex(v)
+                    int(k): bytes.fromhex(v) if isinstance(v, str) else v
                     for k, v in adv_data.get("manufacturer_data", {}).items()
                 },
                 service_uuids=adv_data.get("service_uuids", []),
                 service_data={
-                    k: bytes.fromhex(v) for k, v in adv_data.get("service_data", {}).items()
+                    k: bytes.fromhex(v) if isinstance(v, str) else v
+                    for k, v in adv_data.get("service_data", {}).items()
                 },
                 tx_power=adv_data.get("tx_power"),
                 connectable=adv_data.get("connectable", True),
@@ -149,10 +160,18 @@ class ReplayConnection:
         self._connected = False
 
     def _find_event(self, op: str, **match: Any) -> dict[str, Any] | None:
-        """Find an event matching op and optional data fields."""
+        """Find an event matching op and optional data fields.
+
+        Looks for matching fields at top level (SessionWriter format)
+        and in data subfield (alternative format).
+        """
         for event in self._events[self._event_index :]:
             if event.get("op") != op:
                 continue
+            # Check top-level fields first (SessionWriter format)
+            if all(event.get(k) == v for k, v in match.items()):
+                return event
+            # Check data subfield (alternative format)
             data = event.get("data", {})
             if all(data.get(k) == v for k, v in match.items()):
                 return event
@@ -211,7 +230,8 @@ class ReplayConnection:
         event = self._find_event("read", uuid=uuid)
 
         if event:
-            value_hex = event.get("data", {}).get("value", "")
+            # Get value from top level (SessionWriter format) or data subfield
+            value_hex = event.get("value") or event.get("data", {}).get("value", "")
             return bytes.fromhex(value_hex)
         return b""
 
@@ -221,7 +241,21 @@ class ReplayConnection:
         value: bytes,
         response: bool = True,
     ) -> None:
-        pass
+        uuid = char.uuid if isinstance(char, Characteristic) else char
+
+        # Find the recorded write event
+        event = self._find_event("write", uuid=uuid)
+        if event is None:
+            return
+
+        # Get recorded value (may be at top level or in data subfield)
+        recorded_value_hex = event.get("value") or event.get("data", {}).get("value", "")
+        actual_value_hex = value.hex()
+
+        if recorded_value_hex != actual_value_hex:
+            raise ReplayDivergedError(
+                f"Write diverged for {uuid}: expected {recorded_value_hex}, got {actual_value_hex}"
+            )
 
     async def subscribe(
         self,

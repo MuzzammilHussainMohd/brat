@@ -44,11 +44,14 @@ def _require_bless():
             GATTCharacteristicProperties,
         )
         from bless.backends.descriptor import GATTDescriptorProperties  # noqa: F401
-    except ImportError as exc:
-        raise PeripheralError(
-            "peripheral mode needs bless.\n"
-            "  pip install 'brat-ble[peripheral]'   (or: pip install bless)"
-        ) from exc
+    except ImportError:
+        from .errors import AdapterError
+
+        raise AdapterError(
+            code="BLESS_NOT_INSTALLED",
+            message="Peripheral mode requires the bless package",
+            hint="uv sync --extra peripheral",
+        ) from None
     return (
         BlessServer,
         GATTCharacteristicProperties,

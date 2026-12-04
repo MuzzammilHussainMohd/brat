@@ -2,6 +2,10 @@
 requires = ["hatchling"]
 build-backend = "hatchling.build"
 
+[tool.uv]
+# Limit resolution to Linux - bleak/bless have Windows-specific conflicts
+environments = ["sys_platform == 'linux'"]
+
 [project]
 name = "brat-ble"
 version = "0.5.0.dev0"
@@ -132,6 +136,7 @@ module = [
     "brat.cli.*",
     "brat.commands.adapter",
     "brat.commands.base",
+    "brat.commands.schema",
     "brat.core.safety",
     "brat.core.errors",
     "brat.core.config",

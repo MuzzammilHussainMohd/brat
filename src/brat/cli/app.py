@@ -360,6 +360,53 @@ def _build_cli_commands() -> None:
 
         state.output.console.print(table)
 
+    # Build schema command
+    @app.command("schema")
+    def schema_cli(
+        name: Annotated[
+            str | None,
+            typer.Argument(help="Schema name (or omit to list available)"),
+        ] = None,
+    ) -> None:
+        """Output JSON schema for a BRAT type."""
+        from ..commands.schema import SchemaCommand, SchemaRequest, list_schemas
+
+        if name is None:
+            schemas = list_schemas()
+            if state.output.is_json:
+                state.output.print_json({"schemas": schemas})
+            else:
+                state.output.info("Available schemas:")
+                for s in schemas:
+                    state.output.console.print(f"  {s}")
+            return
+
+        cmd = SchemaCommand()
+        ctx = create_context(
+            adapter=state.adapter,
+            backend=state.backend,
+            replay=state.replay,
+            dry_run=state.dry_run,
+            allow_modify=state.allow_modify,
+            store=False,
+        )
+        outcome = run_async(cmd.run(SchemaRequest(name=name), ctx))
+
+        if outcome.status == "error":
+            state.output.error(outcome.errors[0]["message"])
+            if outcome.errors[0].get("hint"):
+                state.output.info(outcome.errors[0]["hint"])
+            raise typer.Exit(1)
+
+        result = outcome.data
+        if result is None:
+            state.output.error("No schema returned")
+            raise typer.Exit(1)
+
+        import json
+
+        state.output.console.print(json.dumps(result.json_schema, indent=2))
+
 
 # CLI entry point
 def cli() -> None:

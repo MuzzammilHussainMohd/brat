@@ -208,6 +208,7 @@ forbidden_modules = ["typer", "rich", "bleak", "bumble", "bless"]
 ignore_imports = [
     "brat.commands.adapter -> brat.core.context",
     "brat.commands.base -> brat.core.context",
+    "brat.commands.schema -> brat.core.context",
     "brat.commands.clone -> bleak",
     "brat.commands.clone -> brat.core.ble",
     "brat.commands.clone -> brat.core.peripheral",

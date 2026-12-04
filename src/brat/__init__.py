@@ -7,5 +7,5 @@ Central-side recon and posture checking are included so the toolkit stands
 alone, but the centre of gravity is `brat clone` -> `brat impersonate`.
 """
 
-__version__ = "0.1.0"
+__version__ = "0.5.0.dev0"
 __all__ = ["__version__"]

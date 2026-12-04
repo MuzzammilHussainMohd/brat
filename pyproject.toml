@@ -1,13 +1,13 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["hatchling"]
+build-backend = "hatchling.build"
 
 [project]
 name = "brat-ble"
-version = "0.1.0"
-description = "BLE Recon and Attack Toolkit - the peripheral-side half of BLE security testing"
+version = "0.5.0.dev0"
+description = "BLE Recon and Attack Toolkit - clone it, become it, watch what talks to you"
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 keywords = ["ble", "bluetooth", "security", "pentest", "gatt", "peripheral", "impersonation"]
@@ -16,36 +16,153 @@ classifiers = [
     "Intended Audience :: Information Technology",
     "Operating System :: POSIX :: Linux",
     "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Topic :: Security",
 ]
 
 dependencies = [
     "bleak>=0.22",
+    "bumble>=0.0.201",
+    "typer>=0.12",
+    "rich>=13.0",
+    "pydantic>=2.0",
     "PyYAML>=6.0",
+    "tomli-w>=1.0",
+    "python-ulid>=2.0",
 ]
 
 [project.optional-dependencies]
-# Peripheral-mode commands (clone replay, impersonate, inject) need bless.
-# Kept optional so recon/posture work on a machine that cannot act as a peripheral.
 peripheral = ["bless>=0.3.0"]
-# Model-assisted protocol learning (`brat learn`). The anthropic SDK needs
-# Python 3.10+; the openai_compatible provider needs only the standard library.
-llm = ["anthropic>=2.4", "jsonschema>=4.18"]
-# APK evidence extraction (`brat learn evidence`). Pinned exactly: bundles are
-# research artifacts and must be reproducible. Also needs jadx 1.5.6 on PATH.
+learn = [
+    "anthropic>=2.4",
+    "jsonschema>=4.18",
+]
 evidence = ["androguard==4.1.4"]
-dev = ["pytest>=7.0"]
-all = ["bless>=0.3.0", "pytest>=7.0", "anthropic>=2.4", "jsonschema>=4.18", "androguard==4.1.4"]
+dev = [
+    "pytest>=8.0",
+    "pytest-asyncio>=0.23",
+    "pytest-cov>=4.0",
+    "ruff>=0.4",
+    "mypy>=1.10",
+    "import-linter>=2.0",
+    "types-PyYAML",
+    "types-toml",
+]
+all = [
+    "brat-ble[peripheral,learn,evidence,dev]",
+]
 
 [project.scripts]
-brat = "brat.cli:main"
+brat = "brat.cli.app:cli"
 
-[tool.setuptools.packages.find]
-where = ["src"]
-include = ["brat*"]
+[project.urls]
+Repository = "https://github.com/MuzzammilHussainMohd/brat"
 
-[tool.setuptools.package-data]
-brat = ["profiles/*.yaml"]
+[tool.hatch.build.targets.wheel]
+packages = ["src/brat"]
+
+[tool.hatch.build.targets.sdist]
+include = [
+    "/src",
+    "/tests",
+    "/docs",
+]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+asyncio_mode = "auto"
+markers = [
+    "vhci: requires VHCI kernel module and root (skipped by default)",
+    "hardware: requires real Bluetooth hardware (skipped by default)",
+]
+filterwarnings = [
+    "ignore::DeprecationWarning:bumble.*",
+]
+
+[tool.ruff]
+line-length = 100
+target-version = "py311"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = [
+    "E",      # pycodestyle errors
+    "W",      # pycodestyle warnings
+    "F",      # Pyflakes
+    "I",      # isort
+    "B",      # flake8-bugbear
+    "C4",     # flake8-comprehensions
+    "UP",     # pyupgrade
+    "ARG",    # flake8-unused-arguments
+    "SIM",    # flake8-simplify
+]
+ignore = [
+    "E501",   # line too long (handled by formatter)
+    "B008",   # function call in default argument (needed for Typer)
+    "ARG001", # unused function argument (often intentional in protocols)
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["brat"]
+
+[tool.mypy]
+python_version = "3.11"
+warn_return_any = true
+warn_unused_ignores = true
+disallow_untyped_defs = true
+no_implicit_optional = true
+strict_equality = true
+
+[[tool.mypy.overrides]]
+module = [
+    "brat.core.*",
+    "brat.backends.*",
+    "brat.model.*",
+]
+strict = true
+
+[[tool.mypy.overrides]]
+module = [
+    "bleak.*",
+    "bless.*",
+    "bumble.*",
+    "androguard.*",
+    "dbus_fast.*",
+]
+ignore_missing_imports = true
+
+[tool.importlinter]
+root_package = "brat"
+
+[[tool.importlinter.contracts]]
+name = "Layering: model imports nothing from brat"
+type = "independence"
+modules = ["brat.model"]
+ignore_imports = []
+
+[[tool.importlinter.contracts]]
+name = "Layering: core commands don't import bleak/bumble/bless directly"
+type = "forbidden"
+source_modules = ["brat.commands.base"]
+forbidden_modules = ["bleak", "bumble", "bless"]
+
+[[tool.importlinter.contracts]]
+name = "Layering: core doesn't import typer/rich"
+type = "forbidden"
+source_modules = ["brat.core"]
+forbidden_modules = ["typer", "rich"]
+
+[tool.coverage.run]
+source = ["src/brat"]
+branch = true
+
+[tool.coverage.report]
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "if __name__ == .__main__.:",
+    "raise NotImplementedError",
+    "@abstractmethod",
+]

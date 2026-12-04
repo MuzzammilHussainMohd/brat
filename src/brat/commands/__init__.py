@@ -1,20 +1,33 @@
 """BRAT commands. One module per subcommand.
 
-New commands use the @command decorator and integrate with
-the Typer CLI via the app instance.
+Commands follow the SPEC-00 architecture:
+- Commands MUST NOT import typer, rich, or bleak directly
+- Commands define request/result models and implement run()
+- The CLI layer builds Typer commands from the registry
 
-Legacy commands from the original architecture are still
-available but will be gradually migrated.
+Legacy commands from the original architecture are shimmed
+in commands/legacy/ until rewritten.
 """
 
-from .base import command, run_async, sync_command
+from .base import (
+    Command,
+    CommandOutcome,
+    EmptyRequest,
+    get_command,
+    list_commands,
+    register_command,
+    run_async,
+)
 
-# Import command modules to register them with the CLI
+# Import command modules to register them
 from . import adapter  # noqa: F401
-from .legacy import scan_shim  # noqa: F401
 
 __all__ = [
-    "command",
+    "Command",
+    "CommandOutcome",
+    "EmptyRequest",
+    "get_command",
+    "list_commands",
+    "register_command",
     "run_async",
-    "sync_command",
 ]

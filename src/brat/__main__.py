@@ -1,8 +1,6 @@
-"""Allow `python -m brat`."""
+"""Entry point for `python -m brat`."""
 
-import sys
-
-from .cli import main
+from brat.cli.app import cli
 
 if __name__ == "__main__":
-    sys.exit(main())
+    cli()

@@ -217,17 +217,153 @@ def require_notice_accepted() -> None:
             raise typer.Exit(1)
 
 
-# Import command groups to register them
-def register_commands() -> None:
-    """Register all command groups with the app."""
-    # This will be called after all command modules are defined
-    # to avoid circular imports
-    pass
+def _build_cli_commands() -> None:
+    """Build Typer commands from the command registry.
+
+    This is the bridge between the command layer (no typer imports)
+    and the CLI layer (typer-based).
+    """
+    from ..commands.base import list_commands, run_async
+    from ..core import create_context
+    from ..model.envelope import Envelope, Status, ToolInfo
+    from datetime import datetime, timezone
+
+    def _get_version() -> str:
+        try:
+            from .. import __version__
+            return __version__
+        except ImportError:
+            return "0.0.0"
+
+    # Create adapter subcommand group
+    adapter_app = typer.Typer(name="adapter", help="Manage BLE adapters", no_args_is_help=True)
+    app.add_typer(adapter_app)
+
+    # Build adapter.list command
+    @adapter_app.command("list")
+    def adapter_list_cli() -> None:
+        """List available BLE adapters."""
+        from ..commands.adapter import AdapterListCommand, AdapterListResult
+        from ..commands.base import EmptyRequest
+
+        cmd = AdapterListCommand()
+
+        with state.output.status("Discovering adapters..."):
+            ctx = create_context(
+                adapter=state.adapter,
+                backend=state.backend,
+                replay=state.replay,
+                dry_run=state.dry_run,
+                allow_modify=state.allow_modify,
+                store=False,
+            )
+            started = datetime.now(timezone.utc)
+            outcome = run_async(cmd.run(EmptyRequest(), ctx))
+            finished = datetime.now(timezone.utc)
+
+        envelope = Envelope(
+            tool=ToolInfo(name="brat", version=_get_version()),
+            command=cmd.name,
+            run_id=ctx.run_id,
+            status=Status(outcome.status),
+            data=outcome.data,
+            findings=outcome.findings,
+            started_at=started,
+            finished_at=finished,
+        )
+
+        if state.output.is_json:
+            state.output.print_envelope(envelope)
+            return
+
+        result = outcome.data
+        if result is None or result.count == 0:
+            state.output.warning("No BLE adapters found")
+            state.output.info("Plug in a USB BLE adapter or enable built-in Bluetooth")
+            return
+
+        from rich.table import Table
+        table = Table(title="BLE Adapters")
+        table.add_column("Index", style="cyan")
+        table.add_column("Address")
+        table.add_column("Bus")
+        table.add_column("Stable ID", style="dim")
+
+        for adapter in result.adapters:
+            address = adapter.get("address", {})
+            addr_str = address.get("value", "-") if address else "-"
+            table.add_row(
+                adapter.get("index", "-"),
+                addr_str,
+                adapter.get("bus", "unknown"),
+                adapter.get("stable_id", "-"),
+            )
+
+        state.output.console.print(table)
+        state.output.info(f"\n{result.count} adapter(s) found")
+
+    # Build adapter.show command
+    @adapter_app.command("show")
+    def adapter_show_cli(
+        adapter_id: Annotated[str, typer.Argument(help="Adapter index (hci0) or stable_id")],
+    ) -> None:
+        """Show details for a specific adapter."""
+        from ..commands.adapter import AdapterShowCommand, AdapterShowRequest
+
+        cmd = AdapterShowCommand()
+
+        with state.output.status("Getting adapter info..."):
+            ctx = create_context(
+                adapter=state.adapter,
+                backend=state.backend,
+                replay=state.replay,
+                dry_run=state.dry_run,
+                allow_modify=state.allow_modify,
+                store=False,
+            )
+            started = datetime.now(timezone.utc)
+            outcome = run_async(cmd.run(AdapterShowRequest(adapter_id=adapter_id), ctx))
+            finished = datetime.now(timezone.utc)
+
+        if outcome.status == "error":
+            state.output.error(f"Adapter not found: {adapter_id}")
+            raise typer.Exit(1)
+
+        result = outcome.data
+        if result is None or not result.found:
+            state.output.error(f"Adapter not found: {adapter_id}")
+            raise typer.Exit(1)
+
+        if state.output.is_json:
+            state.output.print_json(result.adapter)
+            return
+
+        from rich.table import Table
+        adapter = result.adapter
+        table = Table(title=f"Adapter: {adapter.get('index', '?')}")
+        table.add_column("Property", style="cyan")
+        table.add_column("Value")
+
+        table.add_row("Index", adapter.get("index", "-"))
+        table.add_row("Stable ID", adapter.get("stable_id", "-"))
+        addr = adapter.get("address", {})
+        table.add_row("Address", addr.get("value", "-") if addr else "-")
+        table.add_row("Address Type", addr.get("type", "-") if addr else "-")
+        table.add_row("Bus", adapter.get("bus", "unknown"))
+        if adapter.get("name"):
+            table.add_row("Name", adapter.get("name"))
+        if adapter.get("manufacturer"):
+            table.add_row("Manufacturer", adapter.get("manufacturer"))
+
+        state.output.console.print(table)
 
 
 # CLI entry point
 def cli() -> None:
     """Main CLI entry point."""
+    # Build CLI commands from registry
+    _build_cli_commands()
+
     try:
         app()
     except BratError as e:

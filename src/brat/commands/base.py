@@ -1,218 +1,102 @@
-"""Command base classes and decorators.
+"""Command protocol and registry.
 
-Commands follow a standard pattern:
-1. Receive RunContext
-2. Check safety level
-3. Execute operation
-4. Return Envelope[T]
+Commands follow the SPEC-00 architecture:
+1. Define request_model and result_model (pydantic)
+2. Implement async run(req, ctx) -> CommandOutcome
+3. Register via @register_command decorator
 
-The @command decorator handles:
-- Envelope creation with run_id and timestamps
-- Error wrapping
-- Output formatting
+Commands MUST NOT import typer, rich, or bleak directly.
+The CLI layer builds Typer commands from the registry.
 """
 
 from __future__ import annotations
 
 import asyncio
-import functools
+from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING, Any, Callable, Generic, ParamSpec, TypeVar
+from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
-from ..core import ActionLevel, BratError, RunContext
-from ..core.errors import INTERNAL_ERROR
-from ..model.envelope import Envelope, Status, ToolInfo
+from pydantic import BaseModel
+
+from ..core.safety import ActionLevel
+from ..model.finding import Finding
 
 if TYPE_CHECKING:
-    from ..cli import Output
+    from ..core.context import RunContext
 
-T = TypeVar("T")
-P = ParamSpec("P")
-
-
-def _get_version() -> str:
-    """Get BRAT version."""
-    try:
-        from .. import __version__
-
-        return __version__
-    except ImportError:
-        return "0.0.0"
+Req = TypeVar("Req", bound=BaseModel)
+Res = TypeVar("Res", bound=BaseModel)
 
 
-def command(
-    name: str,
-    level: ActionLevel = ActionLevel.OBSERVE,
-) -> Callable[[Callable[P, T]], Callable[P, Envelope[T]]]:
-    """Decorator for command functions.
+@dataclass
+class CommandOutcome(Generic[Res]):
+    """Result of a command execution.
 
-    Wraps the command result in an Envelope with:
-    - Tool info (name, version)
-    - Run ID from context
-    - Timestamps
-    - Status (ok/error)
-
-    Args:
-        name: Command name for the envelope
-        level: Action level (checked by safety gate)
-
-    Example:
-        @command("scan", ActionLevel.OBSERVE)
-        async def scan_command(ctx: RunContext, ...) -> ScanResult:
-            ...
+    Commands return this; the framework wraps it into an Envelope.
     """
 
-    def decorator(func: Callable[P, T]) -> Callable[P, Envelope[T]]:
-        @functools.wraps(func)
-        async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Envelope[T]:
-            # Find RunContext in args (should be first positional arg)
-            ctx: RunContext | None = None
-            for arg in args:
-                if isinstance(arg, RunContext):
-                    ctx = arg
-                    break
-
-            if ctx is None:
-                raise ValueError("Command must receive RunContext as first argument")
-
-            started_at = datetime.now(timezone.utc)
-
-            # Check safety level
-            ctx.check_safety(level)
-
-            # Execute command
-            try:
-                if asyncio.iscoroutinefunction(func):
-                    result = await func(*args, **kwargs)
-                else:
-                    result = func(*args, **kwargs)
-
-                finished_at = datetime.now(timezone.utc)
-
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.OK,
-                    data=result,
-                    findings=[],
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
-
-            except BratError as e:
-                finished_at = datetime.now(timezone.utc)
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.ERROR,
-                    data=None,
-                    findings=[],
-                    error={"code": e.code, "message": e.message, "hint": e.hint},
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
-
-            except Exception as e:
-                finished_at = datetime.now(timezone.utc)
-                ctx.log(f"Internal error: {e}", level="ERROR")
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.ERROR,
-                    data=None,
-                    findings=[],
-                    error={
-                        "code": INTERNAL_ERROR.code,
-                        "message": str(e),
-                    },
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
-
-        return wrapper
-
-    return decorator
+    data: Res | None = None
+    findings: list[Finding] = field(default_factory=list)
+    warnings: list[dict[str, str]] = field(default_factory=list)
+    errors: list[dict[str, str]] = field(default_factory=list)
+    status: str = "ok"  # ok, partial, error, refused
 
 
-def sync_command(
-    name: str,
-    level: ActionLevel = ActionLevel.OBSERVE,
-) -> Callable[[Callable[P, T]], Callable[P, Envelope[T]]]:
-    """Decorator for synchronous command functions.
+class Command(Protocol[Req, Res]):
+    """Protocol for all commands.
 
-    Same as @command but for sync functions that don't need async.
+    Commands define:
+    - name: Command identifier (e.g., "doctor", "adapter.list")
+    - summary: Short description for help
+    - level: Action level for safety gate
+    - request_model: Pydantic model for inputs
+    - result_model: Pydantic model for Envelope.data
     """
 
-    def decorator(func: Callable[P, T]) -> Callable[P, Envelope[T]]:
-        @functools.wraps(func)
-        def wrapper(*args: P.args, **kwargs: P.kwargs) -> Envelope[T]:
-            ctx: RunContext | None = None
-            for arg in args:
-                if isinstance(arg, RunContext):
-                    ctx = arg
-                    break
+    name: str
+    summary: str
+    level: ActionLevel
+    request_model: type[Req]
+    result_model: type[Res]
 
-            if ctx is None:
-                raise ValueError("Command must receive RunContext as first argument")
+    async def run(self, req: Req, ctx: "RunContext") -> CommandOutcome[Res]:
+        """Execute the command."""
+        ...
 
-            started_at = datetime.now(timezone.utc)
 
-            ctx.check_safety(level)
+# Command registry
+_commands: dict[str, Command[Any, Any]] = {}
 
-            try:
-                result = func(*args, **kwargs)
-                finished_at = datetime.now(timezone.utc)
 
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.OK,
-                    data=result,
-                    findings=[],
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
+def register_command(cmd: Command[Any, Any]) -> Command[Any, Any]:
+    """Register a command in the global registry."""
+    _commands[cmd.name] = cmd
+    return cmd
 
-            except BratError as e:
-                finished_at = datetime.now(timezone.utc)
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.ERROR,
-                    data=None,
-                    findings=[],
-                    error={"code": e.code, "message": e.message, "hint": e.hint},
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
 
-            except Exception as e:
-                finished_at = datetime.now(timezone.utc)
-                return Envelope(
-                    tool=ToolInfo(name="brat", version=_get_version()),
-                    command=name,
-                    run_id=ctx.run_id,
-                    status=Status.ERROR,
-                    data=None,
-                    findings=[],
-                    error={
-                        "code": INTERNAL_ERROR.code,
-                        "message": str(e),
-                    },
-                    started_at=started_at,
-                    finished_at=finished_at,
-                )
+def get_command(name: str) -> Command[Any, Any] | None:
+    """Get a command by name."""
+    return _commands.get(name)
 
-        return wrapper
 
-    return decorator
+def list_commands() -> list[Command[Any, Any]]:
+    """List all registered commands."""
+    return list(_commands.values())
+
+
+class EmptyRequest(BaseModel):
+    """Request model for commands with no inputs."""
+
+    pass
 
 
 def run_async(coro: Any) -> Any:
     """Run an async function synchronously."""
-    return asyncio.get_event_loop().run_until_complete(coro)
+    try:
+        loop = asyncio.get_running_loop()
+    except RuntimeError:
+        loop = None
+
+    if loop is not None:
+        return loop.run_until_complete(coro)
+    return asyncio.run(coro)

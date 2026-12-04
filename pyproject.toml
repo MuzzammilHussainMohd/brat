@@ -143,10 +143,13 @@ modules = ["brat.model"]
 ignore_imports = []
 
 [[tool.importlinter.contracts]]
-name = "Layering: core commands don't import bleak/bumble/bless directly"
+name = "Layering: commands don't import typer/rich/bleak directly"
 type = "forbidden"
-source_modules = ["brat.commands.base"]
-forbidden_modules = ["bleak", "bumble", "bless"]
+source_modules = ["brat.commands"]
+forbidden_modules = ["typer", "rich", "bleak", "bumble", "bless"]
+ignore_imports = [
+    "brat.commands.legacy.*",  # Legacy shims may need exceptions during migration
+]
 
 [[tool.importlinter.contracts]]
 name = "Layering: core doesn't import typer/rich"

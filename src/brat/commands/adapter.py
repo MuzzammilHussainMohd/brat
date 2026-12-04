@@ -34,9 +34,7 @@ class AdapterListCommand:
     request_model = EmptyRequest
     result_model = AdapterListResult
 
-    async def run(
-        self, req: EmptyRequest, ctx: "RunContext"
-    ) -> CommandOutcome[AdapterListResult]:
+    async def run(self, req: EmptyRequest, ctx: RunContext) -> CommandOutcome[AdapterListResult]:
         """Execute adapter list."""
         adapters = await discover_adapters()
 
@@ -71,7 +69,7 @@ class AdapterShowCommand:
     result_model = AdapterShowResult
 
     async def run(
-        self, req: AdapterShowRequest, ctx: "RunContext"
+        self, req: AdapterShowRequest, ctx: RunContext
     ) -> CommandOutcome[AdapterShowResult]:
         """Execute adapter show."""
         adapters = await discover_adapters()
@@ -87,7 +85,9 @@ class AdapterShowCommand:
 
         return CommandOutcome(
             data=AdapterShowResult(adapter=None, found=False),
-            errors=[{"code": "ADAPTER_NOT_FOUND", "message": f"Adapter not found: {req.adapter_id}"}],
+            errors=[
+                {"code": "ADAPTER_NOT_FOUND", "message": f"Adapter not found: {req.adapter_id}"}
+            ],
             status="error",
         )
 

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
@@ -11,7 +11,7 @@ from .address import BdAddr
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 class AdvRecord(BaseModel):
@@ -45,9 +45,7 @@ class AdvRecord(BaseModel):
     ] = None
 
     @field_serializer("service_data", "manufacturer_data")
-    def serialize_bytes_dict(
-        self, v: dict[str | int, bytes]
-    ) -> dict[str | int, str]:
+    def serialize_bytes_dict(self, v: dict[str | int, bytes]) -> dict[str | int, str]:
         """Serialize bytes values to lowercase hex strings."""
         return {k: val.hex() for k, val in v.items()}
 

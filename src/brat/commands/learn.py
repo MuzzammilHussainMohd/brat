@@ -26,7 +26,6 @@ async def execute(args, console: Console) -> Report:
 
 
 def _run(args, console: Console) -> Report:
-    import json
     from pathlib import Path
 
     from ..core.profile import load_profile
@@ -37,7 +36,9 @@ def _run(args, console: Console) -> Report:
     from ..learn.trace import load_any
 
     if args.exchange:
-        config = LLMConfig(provider="file", model=args.model or "file-exchange", exchange_dir=args.exchange)
+        config = LLMConfig(
+            provider="file", model=args.model or "file-exchange", exchange_dir=args.exchange
+        )
     elif args.llm:
         config = LLMConfig.load(args.llm)
     else:
@@ -57,15 +58,26 @@ def _run(args, console: Console) -> Report:
     run = Run(
         args.out_dir,
         args.slug,
-        {"llm": config.identity(), "max_iterations": args.max_iterations, "verify": not args.no_verify,
-         "ablation": {"static": not args.no_static, "traffic": not args.no_traffic}},
+        {
+            "llm": config.identity(),
+            "max_iterations": args.max_iterations,
+            "verify": not args.no_verify,
+            "ablation": {"static": not args.no_static, "traffic": not args.no_traffic},
+        },
         {k: v for k, v in inputs.items() if Path(v).exists()},
         run_index=args.run_index,
     )
     cache = None if args.no_cache else ResponseCache(args.cache)
     client = LLMClient(config, cache=cache, log=run.log_call)
-    result = learn(evidence, client, args.slug, base_profile=base, max_iterations=args.max_iterations,
-                   verify=not args.no_verify, run_index=args.run_index)
+    result = learn(
+        evidence,
+        client,
+        args.slug,
+        base_profile=base,
+        max_iterations=args.max_iterations,
+        verify=not args.no_verify,
+        run_index=args.run_index,
+    )
 
     data = {"action": "run", "run_dir": str(run.dir), **result.to_dict()}
     if result.profile:
@@ -74,8 +86,11 @@ def _run(args, console: Console) -> Report:
             from ..core.profile import Profile
             from ..learn.score import HEADLINE_METRICS, _dig, score
 
-            scored = score(Profile.from_dict(result.profile), load_profile(args.truth),
-                           frames=trace.frames() if trace else None)
+            scored = score(
+                Profile.from_dict(result.profile),
+                load_profile(args.truth),
+                frames=trace.frames() if trace else None,
+            )
             scored["headline"] = {n: _dig(scored, p) for n, p in HEADLINE_METRICS.items()}
             run.write_json("scores.json", scored)
             data["scores"] = scored["headline"]
@@ -95,7 +110,9 @@ def _evidence(args, console: Console) -> Report:
 
     toolchain = find_toolchain(args.jadx)
     if args.output == "text":
-        console.info(f"Analysing {args.apk} (jadx {toolchain.jadx_version}, androguard {toolchain.androguard_version}) ...")
+        console.info(
+            f"Analysing {args.apk} (jadx {toolchain.jadx_version}, androguard {toolchain.androguard_version}) ..."
+        )
     result = extract(
         args.apk,
         args.out_dir,
@@ -115,7 +132,10 @@ def _score(args) -> Report:
     from ..learn.evidence.score import score_evidence
 
     report = Report(command="learn", target=args.evidence_dir)
-    report.data = {"action": "score-evidence", **score_evidence(args.evidence_dir, args.truth, args.mapping)}
+    report.data = {
+        "action": "score-evidence",
+        **score_evidence(args.evidence_dir, args.truth, args.mapping),
+    }
     return report
 
 
@@ -131,22 +151,36 @@ def render(report: Report, console: Console) -> None:
         console.kv("run folder", data["run_dir"])
         if data.get("pending"):
             console.warn(f"waiting for an answer: {data['pending']}")
-            console.info("Write the matching .response.json next to it, then run the same command again.")
-        rows = [[a["task"], str(a["iteration"]), {True: "passed", False: "rejected", None: "unverified"}[a["verdict"]["passed"]],
-                 str(len(a["verdict"]["failures"]))] for a in data["attempts"]]
+            console.info(
+                "Write the matching .response.json next to it, then run the same command again."
+            )
+        rows = [
+            [
+                a["task"],
+                str(a["iteration"]),
+                {True: "passed", False: "rejected", None: "unverified"}[a["verdict"]["passed"]],
+                str(len(a["verdict"]["failures"])),
+            ]
+            for a in data["attempts"]
+        ]
         if rows:
             console.write()
             console.table(["TASK", "ATTEMPT", "VERIFICATION", "FAILURES"], rows)
         if data.get("emulation"):
             em = data["emulation"]
-            console.kv("emulation replay", f"{em.get('ok', 0)}/{em.get('requests', 0)} captured requests answered correctly")
+            console.kv(
+                "emulation replay",
+                f"{em.get('ok', 0)}/{em.get('requests', 0)} captured requests answered correctly",
+            )
         if data.get("profile_path"):
             console.kv("profile", data["profile_path"])
         if data.get("scores"):
             console.write()
             console.table(["METRIC", "SCORE"], [[k, _fmt(v)] for k, v in data["scores"].items()])
         totals = data.get("totals") or {}
-        console.kv("model calls", f"{totals.get('calls', 0)} ({totals.get('cached_calls', 0)} cached)")
+        console.kv(
+            "model calls", f"{totals.get('calls', 0)} ({totals.get('cached_calls', 0)} cached)"
+        )
         return
     if data["action"] == "score-evidence":
         console.header("EVIDENCE SCORE")
@@ -154,8 +188,14 @@ def render(report: Report, console: Console) -> None:
         console.kv("category", str(data["category"]))
         console.kv("obfuscated", "yes (scored through R8 mapping)" if data["obfuscated"] else "no")
         rows = [
-            [e["name"], _fmt(e["required_recall"]), _fmt(e["context_recall"]), _fmt(e["precision"]),
-             str(e["chars"]), ", ".join(m.rsplit(".", 1)[-1] for m in e["missed"]) or "-"]
+            [
+                e["name"],
+                _fmt(e["required_recall"]),
+                _fmt(e["context_recall"]),
+                _fmt(e["precision"]),
+                str(e["chars"]),
+                ", ".join(m.rsplit(".", 1)[-1] for m in e["missed"]) or "-",
+            ]
             for e in data["expectations"]
         ]
         console.write()
@@ -173,8 +213,13 @@ def render(report: Report, console: Console) -> None:
     console.kv("verdict", cov["verdict"])
     console.kv("frameworks", ", ".join(cov["frameworks"]) or "plain Android")
     console.kv("BLE libraries", ", ".join(cov["wrappers"]) or "none (platform API)")
-    console.kv("obfuscation", f"{cov['obfuscation_ratio']:.0%} of app classes have 1-2 letter names")
-    console.kv("BLE call sites", ", ".join(f"{k} {v}" for k, v in sorted(cov["anchors_by_role"].items())) or "none")
+    console.kv(
+        "obfuscation", f"{cov['obfuscation_ratio']:.0%} of app classes have 1-2 letter names"
+    )
+    console.kv(
+        "BLE call sites",
+        ", ".join(f"{k} {v}" for k, v in sorted(cov["anchors_by_role"].items())) or "none",
+    )
     console.kv("UUIDs", f"{cov['uuids_in_files']} in files, {cov['uuids_in_code']} tied to code")
     rows = []
     for uuid, info in sorted(cov["bundles"].items()):
@@ -186,4 +231,6 @@ def render(report: Report, console: Console) -> None:
         console.write()
         console.table(["UUID", "METHODS", "CHARS", "DROPPED"], rows)
     console.write()
-    console.ok(f"Written to {data['out_dir']}: bundles/, coverage.json, inventory.json, manifest.json")
+    console.ok(
+        f"Written to {data['out_dir']}: bundles/, coverage.json, inventory.json, manifest.json"
+    )

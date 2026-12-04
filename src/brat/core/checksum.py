@@ -93,15 +93,16 @@ class Checksum:
                 poly=_as_int(config.get("poly", base.poly)),
                 init=_as_int(config.get("init", base.init)),
                 reflect_in=bool(config.get("reflect_in", config.get("reflect", base.reflect_in))),
-                reflect_out=bool(config.get("reflect_out", config.get("reflect", base.reflect_out))),
+                reflect_out=bool(
+                    config.get("reflect_out", config.get("reflect", base.reflect_out))
+                ),
                 xor_out=_as_int(config.get("xor_out", base.xor_out)),
             )
         elif self.algorithm in SIMPLE:
             self.params = None
         else:
             raise ValueError(
-                f"unknown checksum algorithm {self.algorithm!r}; "
-                f"known: {', '.join(ALGORITHMS)}"
+                f"unknown checksum algorithm {self.algorithm!r}; known: {', '.join(ALGORITHMS)}"
             )
 
     @property

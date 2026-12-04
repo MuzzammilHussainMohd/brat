@@ -42,7 +42,7 @@ class BratError(Exception):
     def __str__(self) -> str:
         return f"[{self.code}] {self.message}"
 
-    def with_hint(self, hint: str) -> "BratError":
+    def with_hint(self, hint: str) -> BratError:
         """Return a copy with an added hint."""
         return BratError(
             code=self.code,

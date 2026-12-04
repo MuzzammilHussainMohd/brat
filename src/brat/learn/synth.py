@@ -16,8 +16,9 @@ from __future__ import annotations
 
 import copy
 import random
+from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any, Callable
+from typing import Any
 
 from ..core.profile import Profile
 from ..core.protocol import ProtocolEngine
@@ -32,7 +33,7 @@ class SynthError(ValueError):
 @dataclass
 class Capture:
     trace: Trace
-    labels: list[dict]          # one per event: {"seq", "cmd", "direction", "name"}
+    labels: list[dict]  # one per event: {"seq", "cmd", "direction", "name"}
 
 
 # ---------------------------------------------------------------------------
@@ -40,8 +41,16 @@ class Capture:
 # ---------------------------------------------------------------------------
 
 
-def _random_value(spec: PayloadField, rng: random.Random, session: dict[str, Any], clock: list[int]) -> Any:
-    if spec.semantic in ("user_id", "device_id", "serial_number", "session_token", "firmware_version"):
+def _random_value(
+    spec: PayloadField, rng: random.Random, session: dict[str, Any], clock: list[int]
+) -> Any:
+    if spec.semantic in (
+        "user_id",
+        "device_id",
+        "serial_number",
+        "session_token",
+        "firmware_version",
+    ):
         key = f"{spec.semantic}:{spec.size}"
         if key not in session:
             session[key] = _raw(spec, rng)
@@ -57,15 +66,24 @@ def _random_value(spec: PayloadField, rng: random.Random, session: dict[str, Any
     if spec.clinical and spec.clinical.plausible_range:
         low, high = spec.clinical.plausible_range
         value = rng.uniform(low, high)
-        return value if spec.type in ("sfloat", "float") else round(value / (spec.scale or 1)) * (spec.scale or 1)
+        return (
+            value
+            if spec.type in ("sfloat", "float")
+            else round(value / (spec.scale or 1)) * (spec.scale or 1)
+        )
     return _raw(spec, rng)
 
 
 def _raw(spec: PayloadField, rng: random.Random) -> Any:
     if spec.type == "ascii":
-        return "".join(rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(spec.length or 8))
+        return "".join(
+            rng.choice("ABCDEFGHJKLMNPQRSTUVWXYZ23456789") for _ in range(spec.length or 8)
+        )
     if spec.type == "bytes":
-        return bytes(rng.randrange(256) for _ in range(spec.length if spec.length is not None else rng.randint(0, 16)))
+        return bytes(
+            rng.randrange(256)
+            for _ in range(spec.length if spec.length is not None else rng.randint(0, 16))
+        )
     if spec.type in ("sfloat", "float"):
         return round(rng.uniform(0, 100), 1)
     width = spec.size or 1
@@ -105,7 +123,9 @@ def _script(semantics: Semantics, rng: random.Random, steps: int) -> list[Messag
     if sm:
         state = sm.initial
         for _ in sm.states:
-            move = next((t for t in sm.transitions if t.source == state and t.direction == "request"), None)
+            move = next(
+                (t for t in sm.transitions if t.source == state and t.direction == "request"), None
+            )
             if move is None:
                 break
             message = semantics.message(move.on_cmd, "request")
@@ -142,9 +162,16 @@ def synthesize(truth: Profile, sessions: int = 3, steps: int = 12, seed: int = 0
 
     def emit(direction: str, op: str, uuid: str | None, message: MessageSpec, data: bytes) -> None:
         nonlocal t
-        events.append(Event(seq=len(events), dir=direction, op=op, data=data, uuid=uuid, t=round(t, 3)))
+        events.append(
+            Event(seq=len(events), dir=direction, op=op, data=data, uuid=uuid, t=round(t, 3))
+        )
         labels.append(
-            {"seq": len(labels), "cmd": message.cmd, "direction": message.direction, "name": message.name}
+            {
+                "seq": len(labels),
+                "cmd": message.cmd,
+                "direction": message.direction,
+                "name": message.name,
+            }
         )
 
     for _ in range(sessions):
@@ -152,12 +179,24 @@ def synthesize(truth: Profile, sessions: int = 3, steps: int = 12, seed: int = 0
         for request in _script(semantics, rng, steps):
             t += rng.uniform(0.2, 2.0)
             sent = _payload_values(request, rng, session, clock)
-            emit("c2p", "write", transport.get("write_uuid"), request, _frame(engine, request, request.encode(sent)))
+            emit(
+                "c2p",
+                "write",
+                transport.get("write_uuid"),
+                request,
+                _frame(engine, request, request.encode(sent)),
+            )
             reply = semantics.reply_for(request.cmd)
             if reply is not None:
                 t += rng.uniform(0.02, 0.2)
                 values = _payload_values(reply, rng, session, clock, echo=sent)
-                emit("p2c", "notify", transport.get("notify_uuid"), reply, _frame(engine, reply, reply.encode(values)))
+                emit(
+                    "p2c",
+                    "notify",
+                    transport.get("notify_uuid"),
+                    reply,
+                    _frame(engine, reply, reply.encode(values)),
+                )
             # Unsolicited device messages (streamed readings, records). Only
             # drawn when the protocol has any, so profiles without pushes get
             # exactly the same capture for a given seed as before.
@@ -165,11 +204,20 @@ def synthesize(truth: Profile, sessions: int = 3, steps: int = 12, seed: int = 0
                 push = rng.choice(pushes)
                 t += rng.uniform(0.5, 5.0)
                 values = _payload_values(push, rng, session, clock)
-                emit("p2c", "notify", transport.get("notify_uuid"), push, _frame(engine, push, push.encode(values)))
+                emit(
+                    "p2c",
+                    "notify",
+                    transport.get("notify_uuid"),
+                    push,
+                    _frame(engine, push, push.encode(values)),
+                )
         t += 30.0
 
-    trace = Trace(source="synthetic", events=events, meta={"profile": truth.slug, "seed": seed,
-                                                          "sessions": sessions, "steps": steps})
+    trace = Trace(
+        source="synthetic",
+        events=events,
+        meta={"profile": truth.slug, "seed": seed, "sessions": sessions, "steps": steps},
+    )
     return Capture(trace=trace, labels=labels)
 
 
@@ -187,12 +235,14 @@ def _length_type(new_type: str) -> Callable[[dict], None]:
         for f in _frame_fields(cfg):
             if f.get("length_of"):
                 f["type"] = new_type
+
     return apply
 
 
 def _crc(algorithm: str) -> Callable[[dict], None]:
     def apply(cfg: dict) -> None:
         cfg["protocol"]["crc"]["algorithm"] = algorithm
+
     return apply
 
 
@@ -205,18 +255,19 @@ def _crc_cover_body(cfg: dict) -> None:
     names = [f["name"] for f in _frame_fields(cfg)]
     cmd = cfg["protocol"].get("roles", {}).get("command", "cmd")
     crc_at = next(i for i, f in enumerate(_frame_fields(cfg)) if f["type"] == "crc")
-    cfg["protocol"]["crc"]["covers"] = names[names.index(cmd):crc_at]
+    cfg["protocol"]["crc"]["covers"] = names[names.index(cmd) : crc_at]
 
 
 def _no_terminator(cfg: dict) -> None:
     fields = _frame_fields(cfg)
     crc_at = next(i for i, f in enumerate(fields) if f["type"] == "crc")
-    del fields[crc_at + 1:]
+    del fields[crc_at + 1 :]
 
 
 def _start_byte(value: str) -> Callable[[dict], None]:
     def apply(cfg: dict) -> None:
         _frame_fields(cfg)[0]["value"] = value
+
     return apply
 
 
@@ -240,7 +291,18 @@ VARIANTS: dict[str, Callable[[dict], None]] = {
     "no-terminator": _no_terminator,
     "start-aa": _start_byte("AA"),
     "payload-le": _payload_little_endian,
-    **{f"crc-{name}": _crc(name) for name in ("crc16-ccitt-false", "crc16-xmodem", "crc16-kermit", "crc8", "crc32", "sum8", "xor8")},
+    **{
+        f"crc-{name}": _crc(name)
+        for name in (
+            "crc16-ccitt-false",
+            "crc16-xmodem",
+            "crc16-kermit",
+            "crc8",
+            "crc32",
+            "sum8",
+            "xor8",
+        )
+    },
 }
 
 
@@ -255,11 +317,14 @@ def make_variant(truth: Profile, *names: str) -> Profile:
     slug = "__".join([truth.slug, *names]) if names else truth.slug
     cfg["device"]["slug"] = slug
     if names:
-        cfg["evaluation"] = {**(cfg.get("evaluation") or {}), "category": "synthetic_variant",
-                             "variant_of": truth.slug, "variants": list(names)}
+        cfg["evaluation"] = {
+            **(cfg.get("evaluation") or {}),
+            "category": "synthetic_variant",
+            "variant_of": truth.slug,
+            "variants": list(names),
+        }
     variant = Profile.from_dict(cfg)
     problems = variant.validate()
     if problems:
         raise SynthError(f"variant {slug!r} is not a valid profile: {problems}")
     return variant
-

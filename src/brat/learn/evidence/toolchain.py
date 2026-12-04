@@ -53,7 +53,9 @@ def find_toolchain(jadx: str | None = None) -> Toolchain:
     try:
         androguard = importlib.metadata.version("androguard")
     except importlib.metadata.PackageNotFoundError:
-        raise ToolchainError("androguard is not installed: pip install 'brat-ble[evidence]'") from None
+        raise ToolchainError(
+            "androguard is not installed: pip install 'brat-ble[evidence]'"
+        ) from None
     return Toolchain(
         jadx=path,
         jadx_version=_first_line([path, "--version"]),

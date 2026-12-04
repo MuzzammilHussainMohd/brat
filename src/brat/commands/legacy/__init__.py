@@ -10,8 +10,6 @@ the unified Typer CLI.
 
 from __future__ import annotations
 
-from typing import Any
-
 # Legacy commands that will be shimmed
 LEGACY_COMMANDS = [
     "scan",
@@ -34,9 +32,6 @@ def register_legacy_commands() -> None:
     This is called during CLI initialization to make legacy commands
     available alongside the new command implementations.
     """
-    # Import here to avoid circular imports
-    from ...cli.app import app
-
     # For now, legacy commands are accessed via the old entry point
     # Full migration will wrap each command individually
     pass

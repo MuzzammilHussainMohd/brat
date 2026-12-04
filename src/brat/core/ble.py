@@ -22,7 +22,6 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from bleak import BleakClient, BleakScanner
-from bleak.exc import BleakError
 
 from .uuids import label as uuid_label
 from .uuids import normalize as norm_uuid
@@ -114,9 +113,7 @@ def classify_error(exc: BaseException) -> tuple[GattResult, str]:
 
     dbus_error = getattr(exc, "dbus_error", None)
     dbus_details = getattr(exc, "dbus_error_details", None)
-    haystack = " ".join(
-        str(x) for x in (dbus_error, dbus_details, detail) if x
-    ).lower()
+    haystack = " ".join(str(x) for x in (dbus_error, dbus_details, detail) if x).lower()
 
     if isinstance(exc, TimeoutError) or "timeouterror" in type(exc).__name__.lower():
         return GattResult.TIMEOUT, detail or "operation timed out"
@@ -222,9 +219,7 @@ class ScanResult:
             "trackable_address": self.address_type.is_trackable,
             "service_uuids": self.service_uuids,
             "service_names": [uuid_label(u, "service") for u in self.service_uuids],
-            "manufacturer_data": {
-                str(k): v.hex() for k, v in self.manufacturer_data.items()
-            },
+            "manufacturer_data": {str(k): v.hex() for k, v in self.manufacturer_data.items()},
             "service_data": {k: v.hex() for k, v in self.service_data.items()},
             "tx_power": self.tx_power,
             "appearance": self.appearance,
@@ -261,9 +256,7 @@ async def scan(timeout: float = 8.0, adapter: str | None = None) -> list[ScanRes
                 manufacturer_data={
                     int(k): bytes(v) for k, v in (adv.manufacturer_data or {}).items()
                 },
-                service_data={
-                    norm_uuid(k): bytes(v) for k, v in (adv.service_data or {}).items()
-                },
+                service_data={norm_uuid(k): bytes(v) for k, v in (adv.service_data or {}).items()},
                 tx_power=adv.tx_power,
                 appearance=props.get("Appearance"),
             )
@@ -273,9 +266,7 @@ async def scan(timeout: float = 8.0, adapter: str | None = None) -> list[ScanRes
     return results
 
 
-async def find_device(
-    address: str, timeout: float = 10.0, adapter: str | None = None
-):
+async def find_device(address: str, timeout: float = 10.0, adapter: str | None = None):
     """Locate a device by address before connecting. Returns None if not seen."""
     kwargs: dict[str, Any] = {"timeout": timeout}
     if adapter:
@@ -350,9 +341,7 @@ async def enumerate_gatt(
     services: list[ServiceInfo] = []
 
     for service in client.services:
-        info = ServiceInfo(
-            uuid=norm_uuid(service.uuid), handle=getattr(service, "handle", None)
-        )
+        info = ServiceInfo(uuid=norm_uuid(service.uuid), handle=getattr(service, "handle", None))
 
         for char in service.characteristics:
             cinfo = CharacteristicInfo(
@@ -377,7 +366,7 @@ async def enumerate_gatt(
                     )
                     cinfo.value = bytes(value)
                     cinfo.read_result = GattResult.SUCCESS
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     cinfo.read_result = GattResult.TIMEOUT
                     cinfo.read_detail = f"read exceeded {per_read_timeout:g}s"
                 except Exception as exc:  # noqa: BLE001 - classify everything

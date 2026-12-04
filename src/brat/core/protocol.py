@@ -102,15 +102,15 @@ def as_int(value: Any) -> int:
 class FieldSpec:
     name: str
     type: str
-    value: bytes | None = None        # const only
-    length: int | None = None         # bytes, fixed length
-    length_from: str | None = None    # bytes, length taken from this int field
-    length_of: str | None = None      # int field, auto-set to len(that field)
+    value: bytes | None = None  # const only
+    length: int | None = None  # bytes, fixed length
+    length_from: str | None = None  # bytes, length taken from this int field
+    length_of: str | None = None  # int field, auto-set to len(that field)
     default: Any = None
     description: str = ""
 
     @classmethod
-    def from_dict(cls, d: dict) -> "FieldSpec":
+    def from_dict(cls, d: dict) -> FieldSpec:
         if "name" not in d or "type" not in d:
             raise ProtocolError(f"frame field needs name and type: {d!r}")
         ftype = str(d["type"]).lower()
@@ -202,7 +202,9 @@ class FrameCodec:
 
         for f in self.fields:
             if f.length_from and f.length_from not in self._by_name:
-                raise ProtocolError(f"{f.name}.length_from references unknown field {f.length_from!r}")
+                raise ProtocolError(
+                    f"{f.name}.length_from references unknown field {f.length_from!r}"
+                )
             if f.length_of and f.length_of not in self._by_name:
                 raise ProtocolError(f"{f.name}.length_of references unknown field {f.length_of!r}")
 
@@ -497,9 +499,7 @@ def _resolve_source(src: str, token: str, ctx: TemplateContext) -> bytes:
 
     if kind == "blob":
         if name not in ctx.blobs:
-            raise ProtocolError(
-                f"blob {name!r} not loaded - supply it with --payload {name}=FILE"
-            )
+            raise ProtocolError(f"blob {name!r} not loaded - supply it with --payload {name}=FILE")
         return ctx.blobs[name]
 
     if kind == "sess":
@@ -541,9 +541,7 @@ def _resolve_token(token: str, ctx: TemplateContext) -> bytes:
     slice_match = _SLICE_RE.match(token)
     if slice_match:
         source = _resolve_source(slice_match.group("src"), token, ctx)
-        return _apply_slice(
-            source, slice_match.group("a"), slice_match.group("b"), token
-        )
+        return _apply_slice(source, slice_match.group("a"), slice_match.group("b"), token)
 
     if token == "ts" or token.startswith("ts:"):
         kind = token.split(":", 1)[1] if ":" in token else "u32be"
@@ -592,7 +590,7 @@ class ResponseSpec:
     label: str = ""
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ResponseSpec":
+    def from_dict(cls, d: dict) -> ResponseSpec:
         known_meta = {"delay", "raw", "label"}
         return cls(
             delay=float(d.get("delay", 0.0)),
@@ -618,7 +616,7 @@ class EmulationRule:
     once: bool = False
 
     @classmethod
-    def from_dict(cls, d: dict) -> "EmulationRule":
+    def from_dict(cls, d: dict) -> EmulationRule:
         on_cmd = d.get("on_cmd")
         return cls(
             name=str(d.get("name") or (f"cmd-{on_cmd}" if on_cmd is not None else "any")),

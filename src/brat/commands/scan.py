@@ -21,9 +21,7 @@ from ..core.uuids import label as uuid_label
 from ..core.uuids import risk_for
 
 
-def fingerprint_all(
-    result: ble.ScanResult, profiles: list[Profile]
-) -> list[tuple[Profile, int]]:
+def fingerprint_all(result: ble.ScanResult, profiles: list[Profile]) -> list[tuple[Profile, int]]:
     """Every profile that matches at all, sorted by score, best first."""
     scored = []
     for profile in profiles:
@@ -145,9 +143,7 @@ async def execute(args, console: Console) -> Report:
     _add_findings(report, entries)
 
     if args.address or args.name:
-        report.note(
-            "Results were filtered; devices not matching the filter were not assessed."
-        )
+        report.note("Results were filtered; devices not matching the filter were not assessed.")
     if len(entries) == 0 and not (args.address or args.name):
         report.note(
             "No devices found. If this follows a `brat impersonate` or `brat inject` "
@@ -207,9 +203,7 @@ def _add_findings(report: Report, entries: list[dict]) -> None:
                         "Use resolvable private addresses (LE Privacy) with an IRK "
                         "shared only with bonded peers."
                     ),
-                    references=[
-                        "Bluetooth Core Spec, Vol 3, Part C, 10.7 (Privacy Feature)"
-                    ],
+                    references=["Bluetooth Core Spec, Vol 3, Part C, 10.7 (Privacy Feature)"],
                 )
             )
 
@@ -267,9 +261,7 @@ def render(report: Report, console: Console) -> None:
         )
 
     console.write()
-    console.table(
-        ["ADDRESS", "NAME", "RSSI", "ADDR TYPE", "SVCS", "PROFILE"], rows
-    )
+    console.table(["ADDRESS", "NAME", "RSSI", "ADDR TYPE", "SVCS", "PROFILE"], rows)
 
     interesting = [
         d
@@ -286,11 +278,11 @@ def render(report: Report, console: Console) -> None:
                 p = d["profile"]
                 console.kv("matches profile", f"{p['name']} ({p['slug']}, score {p['score']})", 4)
                 if p["has_protocol"]:
-                    console.kv(
-                        "protocol", "profile defines an application-layer protocol", 4
-                    )
+                    console.kv("protocol", "profile defines an application-layer protocol", 4)
             elif d.get("ambiguous_profiles"):
-                names = ", ".join(f"{p['slug']} (score {p['score']})" for p in d["ambiguous_profiles"])
+                names = ", ".join(
+                    f"{p['slug']} (score {p['score']})" for p in d["ambiguous_profiles"]
+                )
                 console.kv(
                     "ambiguous match",
                     f"tied between {len(d['ambiguous_profiles'])} profiles: {names} - "

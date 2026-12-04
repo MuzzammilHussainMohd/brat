@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -51,7 +51,7 @@ class EvidenceStore:
         self.enabled = enabled
 
         if enabled:
-            today = datetime.now(timezone.utc).strftime("%Y%m%d")
+            today = datetime.now(UTC).strftime("%Y%m%d")
             self._base = base_dir or (_data_dir() / "runs")
             self._dir = self._base / today / run_id
             self._dir.mkdir(parents=True, exist_ok=True)
@@ -88,7 +88,7 @@ class EvidenceStore:
 
         return name
 
-    def save_envelope(self, envelope: "Envelope[Any]") -> str | None:
+    def save_envelope(self, envelope: Envelope[Any]) -> str | None:
         """Save the result envelope."""
         return self.save("envelope.json", envelope)
 
@@ -97,13 +97,13 @@ class EvidenceStore:
         if not self.enabled or self._log_file is None:
             return
 
-        ts = datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+        ts = datetime.now(UTC).isoformat(timespec="milliseconds")
         line = f"[{ts}] [{level}] {message}\n"
 
         with self._log_file.open("a") as f:
             f.write(line)
 
-    def open_session_writer(self) -> "SessionWriter | None":
+    def open_session_writer(self) -> SessionWriter | None:
         """Open a session writer for recording backend operations."""
         if not self.enabled or self._dir is None:
             return None
@@ -116,7 +116,7 @@ class SessionWriter:
     def __init__(self, path: Path) -> None:
         self.path = path
         self._file = path.open("w")
-        self._start_time = datetime.now(timezone.utc)
+        self._start_time = datetime.now(UTC)
 
         # Write header
         header = {
@@ -128,7 +128,7 @@ class SessionWriter:
 
     def write(self, op: str, **data: Any) -> None:
         """Write a session event."""
-        elapsed = (datetime.now(timezone.utc) - self._start_time).total_seconds()
+        elapsed = (datetime.now(UTC) - self._start_time).total_seconds()
         event = {
             "t": round(elapsed, 3),
             "op": op,

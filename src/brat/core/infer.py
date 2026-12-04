@@ -144,12 +144,8 @@ def _find_checksum(
                     if off <= cover_start:
                         ok = False
                         break
-                    checksum = Checksum(
-                        {"algorithm": name, "byte_order": byte_order}
-                    )
-                    if not checksum.verify(
-                        frame[cover_start:off], frame[off : off + width_bytes]
-                    ):
+                    checksum = Checksum({"algorithm": name, "byte_order": byte_order})
+                    if not checksum.verify(frame[cover_start:off], frame[off : off + width_bytes]):
                         ok = False
                         break
                 if not ok:
@@ -202,9 +198,7 @@ def infer(frames: list[bytes], min_frames: int = 3) -> Inference:
             result.notes.append("no offset tracked the frame length consistently")
 
     header_end = (
-        result.length_offset
-        if result.length_offset is not None
-        else min(_MAX_HEADER, min_len - 1)
+        result.length_offset if result.length_offset is not None else min(_MAX_HEADER, min_len - 1)
     )
     result.cmd_offset = _find_command_field(frames, range(len(result.prefix), max(header_end, 1)))
     if result.cmd_offset is not None:
@@ -263,17 +257,14 @@ def to_protocol_config(result: Inference, name: str = "inferred") -> dict:
             continue
         kind, values = result.header.get(offset, ("var", []))
         if kind == "const":
-            fields.append(
-                {"name": f"const{offset}", "type": "const", "value": f"{values[0]:02X}"}
-            )
+            fields.append({"name": f"const{offset}", "type": "const", "value": f"{values[0]:02X}"})
         elif kind == "enum":
             fields.append(
                 {
                     "name": f"field{offset}",
                     "type": "u8",
                     "default": values[0],
-                    "description": "observed values: "
-                    + ", ".join(f"0x{v:02X}" for v in values),
+                    "description": "observed values: " + ", ".join(f"0x{v:02X}" for v in values),
                 }
             )
         else:
@@ -281,13 +272,13 @@ def to_protocol_config(result: Inference, name: str = "inferred") -> dict:
         offset += 1
 
     if result.length_offset is not None:
-        fields.append(
-            {"name": "length", "type": result.length_type, "length_of": "payload"}
-        )
+        fields.append({"name": "length", "type": result.length_type, "length_of": "payload"})
 
-    fields.append({"name": "payload", "type": "bytes", "length_from": "length"}
-                  if result.length_offset is not None
-                  else {"name": "payload", "type": "bytes"})
+    fields.append(
+        {"name": "payload", "type": "bytes", "length_from": "length"}
+        if result.length_offset is not None
+        else {"name": "payload", "type": "bytes"}
+    )
 
     covered = [f["name"] for f in fields]
     if result.crc:

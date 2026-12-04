@@ -18,7 +18,7 @@ import platform
 import subprocess
 import time
 from dataclasses import asdict
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
@@ -42,7 +42,9 @@ def _git_commit() -> str | None:
         ).stdout.strip()
         dirty = subprocess.run(
             ["git", "-C", str(repo), "status", "--porcelain", "--untracked-files=no"],
-            capture_output=True, text=True, timeout=5,
+            capture_output=True,
+            text=True,
+            timeout=5,
         ).stdout.strip()
     except (OSError, subprocess.SubprocessError):
         return None
@@ -59,24 +61,34 @@ class Run:
         run_index: int = 0,
     ) -> None:
         self.inputs = {
-            name: {"path": str(path), "sha256": sha256_file(path)} for name, path in (inputs or {}).items()
+            name: {"path": str(path), "sha256": sha256_file(path)}
+            for name, path in (inputs or {}).items()
         }
         fingerprint = hashlib.sha256(
-            canonical({"config": config, "inputs": {k: v["sha256"] for k, v in self.inputs.items()}}).encode()
+            canonical(
+                {"config": config, "inputs": {k: v["sha256"] for k, v in self.inputs.items()}}
+            ).encode()
         ).hexdigest()[:8]
-        stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
+        stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         safe = "".join(ch if ch.isalnum() or ch in "-_" else "_" for ch in label)
         self.dir = Path(root).expanduser() / f"{stamp}-{safe}-{fingerprint}-r{run_index}"
         (self.dir / "artifacts").mkdir(parents=True, exist_ok=False)
 
         self._t0 = time.monotonic()
-        self.totals = {"calls": 0, "cached_calls": 0, "failed_attempts": 0,
-                       "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0, "cost_known": True}
+        self.totals = {
+            "calls": 0,
+            "cached_calls": 0,
+            "failed_attempts": 0,
+            "input_tokens": 0,
+            "output_tokens": 0,
+            "cost_usd": 0.0,
+            "cost_known": True,
+        }
         self.manifest: dict[str, Any] = {
             "brat_version": __version__,
             "git_commit": _git_commit(),
             "python": platform.python_version(),
-            "started": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "started": datetime.now(UTC).isoformat(timespec="seconds"),
             "label": label,
             "run_index": run_index,
             "config_fingerprint": fingerprint,
@@ -113,7 +125,7 @@ class Run:
         if not totals.pop("cost_known"):
             totals["cost_usd"] = None
         self.manifest.update(
-            ended=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            ended=datetime.now(UTC).isoformat(timespec="seconds"),
             wall_time_s=round(time.monotonic() - self._t0, 3),
             status=status,
             error=error,

@@ -30,7 +30,9 @@ class LLMPending(LLMError):
 
 
 def exchange_key(system: str, user: str, schema: dict) -> str:
-    return hashlib.sha256(canonical({"system": system, "user": user, "schema": schema}).encode()).hexdigest()[:16]
+    return hashlib.sha256(
+        canonical({"system": system, "user": user, "schema": schema}).encode()
+    ).hexdigest()[:16]
 
 
 class FileExchangeBackend:
@@ -48,16 +50,21 @@ class FileExchangeBackend:
         prompt_path, response_path = self.paths(system, user, schema, schema_name)
         if not response_path.exists():
             self.directory.mkdir(parents=True, exist_ok=True)
-            prompt_path.write_text(json.dumps({
-                "task": schema_name,
-                "instructions": (
-                    "Answer with a single JSON document that validates against `schema`, "
-                    f"written to {response_path.name} in this directory. No prose."
-                ),
-                "system": system,
-                "user": user,
-                "schema": schema,
-            }, indent=1))
+            prompt_path.write_text(
+                json.dumps(
+                    {
+                        "task": schema_name,
+                        "instructions": (
+                            "Answer with a single JSON document that validates against `schema`, "
+                            f"written to {response_path.name} in this directory. No prose."
+                        ),
+                        "system": system,
+                        "user": user,
+                        "schema": schema,
+                    },
+                    indent=1,
+                )
+            )
             raise LLMPending(prompt_path)
         return BackendResponse(
             text=response_path.read_text(),

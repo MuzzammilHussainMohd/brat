@@ -8,14 +8,13 @@ before attempting an operation.
 from __future__ import annotations
 
 from abc import abstractmethod
+from collections.abc import AsyncIterator
 from enum import Flag, auto
-from typing import TYPE_CHECKING, AsyncIterator, Protocol, runtime_checkable
+from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from ..model.adapter import AdapterInfo
-    from ..model.device import AdvRecord, Device
+    from ..model.device import AdvRecord
     from ..model.gatt import Characteristic, Descriptor, Service
 
 
@@ -79,7 +78,7 @@ class RadioBackend(Protocol):
         ...
 
     @abstractmethod
-    async def open(self, adapter: "AdapterInfo | None" = None) -> None:
+    async def open(self, adapter: AdapterInfo | None = None) -> None:
         """Initialize the backend with the given adapter.
 
         For BlueZ: selects the BLE adapter
@@ -98,7 +97,7 @@ class RadioBackend(Protocol):
         self,
         timeout: float = 10.0,
         active: bool = True,
-    ) -> AsyncIterator["AdvRecord"]:
+    ) -> AsyncIterator[AdvRecord]:
         """Scan for BLE advertisements.
 
         Args:
@@ -115,7 +114,7 @@ class RadioBackend(Protocol):
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> "Connection":
+    ) -> Connection:
         """Connect to a device.
 
         Args:
@@ -150,7 +149,7 @@ class Connection(Protocol):
         ...
 
     @abstractmethod
-    async def discover_services(self) -> list["Service"]:
+    async def discover_services(self) -> list[Service]:
         """Discover GATT services and characteristics.
 
         Returns:
@@ -161,7 +160,7 @@ class Connection(Protocol):
     @abstractmethod
     async def read_characteristic(
         self,
-        char: "Characteristic | str",
+        char: Characteristic | str,
     ) -> bytes:
         """Read a characteristic value.
 
@@ -176,7 +175,7 @@ class Connection(Protocol):
     @abstractmethod
     async def write_characteristic(
         self,
-        char: "Characteristic | str",
+        char: Characteristic | str,
         value: bytes,
         response: bool = True,
     ) -> None:
@@ -192,7 +191,7 @@ class Connection(Protocol):
     @abstractmethod
     async def subscribe(
         self,
-        char: "Characteristic | str",
+        char: Characteristic | str,
     ) -> AsyncIterator[bytes]:
         """Subscribe to characteristic notifications/indications.
 
@@ -207,7 +206,7 @@ class Connection(Protocol):
     @abstractmethod
     async def read_descriptor(
         self,
-        desc: "Descriptor | str",
+        desc: Descriptor | str,
     ) -> bytes:
         """Read a descriptor value.
 
@@ -229,7 +228,7 @@ class SessionRecorder(Protocol):
         ...
 
     @abstractmethod
-    def record_advertisement(self, adv: "AdvRecord") -> None:
+    def record_advertisement(self, adv: AdvRecord) -> None:
         """Record a received advertisement."""
         ...
 
@@ -249,7 +248,7 @@ class SessionRecorder(Protocol):
         ...
 
     @abstractmethod
-    def record_services(self, services: list["Service"]) -> None:
+    def record_services(self, services: list[Service]) -> None:
         """Record discovered services."""
         ...
 

@@ -53,9 +53,7 @@ def _list(report: Report) -> Report:
                 "services": len(profile.services),
                 "characteristics": sum(len(s.characteristics) for s in profile.services),
                 "has_protocol": profile.protocol_config is not None,
-                "emulation_rules": (
-                    len(profile.protocol.rules) if profile.protocol_config else 0
-                ),
+                "emulation_rules": (len(profile.protocol.rules) if profile.protocol_config else 0),
                 "valid": not profile.validate(),
             }
         )
@@ -86,9 +84,7 @@ def _show(args, report: Report) -> Report:
         "protocol": (
             {
                 "name": profile.protocol.name,
-                "commands": {
-                    f"0x{k:02X}": v for k, v in profile.protocol.commands.items()
-                },
+                "commands": {f"0x{k:02X}": v for k, v in profile.protocol.commands.items()},
                 "rules": [
                     {
                         "name": r.name,
@@ -116,7 +112,12 @@ def _validate(args, report: Report) -> Report:
             profile = load_profile(target)
             problems = profile.validate()
             results.append(
-                {"profile": profile.slug, "path": str(profile.path), "problems": problems, "ok": not problems}
+                {
+                    "profile": profile.slug,
+                    "path": str(profile.path),
+                    "problems": problems,
+                    "ok": not problems,
+                }
             )
         except ProfileError as exc:
             results.append({"profile": target, "problems": [str(exc)], "ok": False})
@@ -207,9 +208,7 @@ def render(report: Report, console: Console) -> None:
         for char in service["characteristics"]:
             risk = risk_for(char["uuid"])
             marker = console.yellow(f"  <-- {risk.label}") if risk else ""
-            console.write(
-                f"    {char.get('name') or char['uuid']}{marker}"
-            )
+            console.write(f"    {char.get('name') or char['uuid']}{marker}")
             console.write(
                 f"        {console.dim(char['uuid'])}  "
                 f"{console.cyan(','.join(char.get('properties', [])))}"

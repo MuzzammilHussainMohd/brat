@@ -70,8 +70,7 @@ def first_run_gate(console: Console, assume_yes: bool = False) -> bool:
         console.warn("Acknowledged via --yes.")
     elif not sys.stdin.isatty():
         console.error(
-            "First run requires interactive acknowledgement. "
-            "Re-run in a terminal, or pass --yes."
+            "First run requires interactive acknowledgement. Re-run in a terminal, or pass --yes."
         )
         return False
     else:
@@ -122,8 +121,7 @@ def require_confirm(
         console.bullet(c, indent=4)
     console.write()
     console.write(
-        f"  Re-run with {console.bold('--confirm')} once you have authorisation "
-        "for this target."
+        f"  Re-run with {console.bold('--confirm')} once you have authorisation for this target."
     )
     console.write()
     return False

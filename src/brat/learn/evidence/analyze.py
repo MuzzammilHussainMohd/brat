@@ -21,14 +21,20 @@ import uuid as uuidlib
 from collections import defaultdict, deque
 from dataclasses import dataclass, field
 
-UUID_RE = re.compile(r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$")
+UUID_RE = re.compile(
+    r"^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+)
 
 # (class descriptor regex, method name regex, role). Platform API first.
 PLATFORM_SINKS: list[tuple[str, str, str]] = [
     (r"Landroid/bluetooth/BluetoothGatt;", r"^writeCharacteristic$", "write"),
     (r"Landroid/bluetooth/BluetoothGattCharacteristic;", r"^setValue$", "write"),
     (r"Landroid/bluetooth/BluetoothGatt;", r"^readCharacteristic$", "read"),
-    (r"Landroid/bluetooth/BluetoothGattCharacteristic;", r"^(getValue|getIntValue|getFloatValue|getStringValue)$", "read"),
+    (
+        r"Landroid/bluetooth/BluetoothGattCharacteristic;",
+        r"^(getValue|getIntValue|getFloatValue|getStringValue)$",
+        "read",
+    ),
     (r"Landroid/bluetooth/BluetoothGatt;", r"^setCharacteristicNotification$", "subscribe"),
     (r"Landroid/bluetooth/BluetoothGatt;", r"^writeDescriptor$", "subscribe"),
 ]
@@ -37,15 +43,30 @@ CALLBACK_SOURCES = r"^(onCharacteristicChanged|onCharacteristicRead)$"
 
 # BLE wrapper libraries: (name, Dalvik package prefixes, method regex for sinks).
 WRAPPERS: list[tuple[str, tuple[str, ...], str]] = [
-    ("nordic-android-ble-library", ("Lno/nordicsemi/android/ble/",),
-     r"^(writeCharacteristic|readCharacteristic|enableNotifications|enableIndications|setNotificationCallback|setIndicationCallback)$"),
-    ("nordic-kotlin-ble-library", ("Lno/nordicsemi/kotlin/ble/",), r"^(write|read|subscribe|setNotifying)$"),
-    ("rxandroidble", ("Lcom/polidea/rxandroidble",), r"^(writeCharacteristic|readCharacteristic|setupNotification|setupIndication)$"),
+    (
+        "nordic-android-ble-library",
+        ("Lno/nordicsemi/android/ble/",),
+        r"^(writeCharacteristic|readCharacteristic|enableNotifications|enableIndications|setNotificationCallback|setIndicationCallback)$",
+    ),
+    (
+        "nordic-kotlin-ble-library",
+        ("Lno/nordicsemi/kotlin/ble/",),
+        r"^(write|read|subscribe|setNotifying)$",
+    ),
+    (
+        "rxandroidble",
+        ("Lcom/polidea/rxandroidble",),
+        r"^(writeCharacteristic|readCharacteristic|setupNotification|setupIndication)$",
+    ),
     ("blessed", ("Lcom/welie/blessed/",), r"^(writeCharacteristic|readCharacteristic|setNotify)$"),
     ("kable", ("Lcom/juul/kable/",), r"^(write|read|observe)$"),
     ("fastble", ("Lcom/clj/fastble/",), r"^(write|read|notify|indicate)$"),
     ("sweetblue", ("Lcom/idevicesinc/sweetblue/",), r"^(write|read|enableNotify)$"),
-    ("react-native-ble-plx", ("Lcom/polidea/reactnativeble/", "Lcom/bleplx/"), r"^(write|read|monitor)"),
+    (
+        "react-native-ble-plx",
+        ("Lcom/polidea/reactnativeble/", "Lcom/bleplx/"),
+        r"^(write|read|monitor)",
+    ),
     ("react-native-ble-manager", ("Lit/innove/",), r"^(write|read|startNotification)"),
     ("flutter-blue-plus", ("Lcom/lib/flutter_blue_plus/",), r"^(onMethodCall)$"),
     ("flutter-reactive-ble", ("Lcom/signify/hue/flutterreactiveble/",), r"^(write|read|subscribe)"),
@@ -54,12 +75,35 @@ WRAPPERS: list[tuple[str, tuple[str, ...], str]] = [
 
 # Code that is never the app's own. Wrapper packages are added to this.
 LIBRARY_PREFIXES: tuple[str, ...] = (
-    "Landroid/", "Landroidx/", "Ljava/", "Ljavax/", "Lkotlin/", "Lkotlinx/", "Lcom/google/",
-    "Ldagger/", "Lhilt_aggregated_deps/", "Lokhttp3/", "Lokio/", "Lretrofit2/", "Lio/reactivex/",
-    "Lorg/jetbrains/", "Lorg/intellij/", "Lcom/squareup/", "Ltimber/", "Lcoil/", "Lio/ktor/",
-    "Lorg/slf4j/", "Lcom/github/", "Lcom/airbnb/", "Lcom/facebook/", "Lio/flutter/",
-    "Lno/nordicsemi/android/common/", "Lno/nordicsemi/android/log/", "Lno/nordicsemi/android/ui/",
-    "Lno/nordicsemi/android/analytics/", "Lno/nordicsemi/android/permissions",
+    "Landroid/",
+    "Landroidx/",
+    "Ljava/",
+    "Ljavax/",
+    "Lkotlin/",
+    "Lkotlinx/",
+    "Lcom/google/",
+    "Ldagger/",
+    "Lhilt_aggregated_deps/",
+    "Lokhttp3/",
+    "Lokio/",
+    "Lretrofit2/",
+    "Lio/reactivex/",
+    "Lorg/jetbrains/",
+    "Lorg/intellij/",
+    "Lcom/squareup/",
+    "Ltimber/",
+    "Lcoil/",
+    "Lio/ktor/",
+    "Lorg/slf4j/",
+    "Lcom/github/",
+    "Lcom/airbnb/",
+    "Lcom/facebook/",
+    "Lio/flutter/",
+    "Lno/nordicsemi/android/common/",
+    "Lno/nordicsemi/android/log/",
+    "Lno/nordicsemi/android/ui/",
+    "Lno/nordicsemi/android/analytics/",
+    "Lno/nordicsemi/android/permissions",
 )
 
 # Instructions that show a method is assembling or picking apart bytes.
@@ -118,8 +162,8 @@ class MethodRef:
 @dataclass
 class Anchor:
     method: MethodRef
-    role: str                 # write | read | subscribe | source
-    via: str                  # platform API or wrapper name it calls
+    role: str  # write | read | subscribe | source
+    via: str  # platform API or wrapper name it calls
     chain: list[str] = field(default_factory=list)
 
 
@@ -162,9 +206,9 @@ def _uuid_from_longs(msb: int, lsb: int) -> str:
 @dataclass
 class MethodScan:
     uuids: set[str]
-    stored: dict[str, str]        # field -> UUID stored in it
-    reads: set[str]               # fields read
-    writes: set[str]              # fields written
+    stored: dict[str, str]  # field -> UUID stored in it
+    reads: set[str]  # fields read
+    writes: set[str]  # fields written
     byte_score: int
     ui: bool
 
@@ -197,8 +241,13 @@ def _scan_method(encoded) -> MethodScan:
             value = _long_value(out)
             if value is not None:
                 longs = (longs + [value])[-2:]
-        elif name.startswith("invoke") and len(longs) == 2 and (
-            "Ljava/util/UUID;-><init>(J J)V" in out or re.search(r"Lkotlin/uuid/Uuid.*\(J J\)", out)
+        elif (
+            name.startswith("invoke")
+            and len(longs) == 2
+            and (
+                "Ljava/util/UUID;-><init>(J J)V" in out
+                or re.search(r"Lkotlin/uuid/Uuid.*\(J J\)", out)
+            )
         ):
             msb, lsb = longs
             pending = _uuid_from_longs(msb, lsb)
@@ -283,7 +332,9 @@ def analyze(apk_path: str, max_caller_depth: int = 6) -> Analysis:
     instantiates: dict[MethodRef, list[MethodRef]] = {}
     for cls in app:
         supers = {cls.extends} | set(cls.implements or ())
-        if any(CALLBACK_SUPERS.match(s or "") or CALLBACK_INTERFACES.match(s or "") for s in supers):
+        if any(
+            CALLBACK_SUPERS.match(s or "") or CALLBACK_INTERFACES.match(s or "") for s in supers
+        ):
             callback_classes.add(cls.name)
         others = [m for m in methods_of.get(cls.name, ()) if m.name not in ("<init>", "<clinit>")]
         for ctor in (m for m in methods_of.get(cls.name, ()) if m.name == "<init>"):
@@ -313,7 +364,8 @@ def analyze(apk_path: str, max_caller_depth: int = 6) -> Analysis:
         for target in list(targets):
             if target in abstract:
                 targets.update(
-                    m for m in by_signature[(target.name, target.descriptor)]
+                    m
+                    for m in by_signature[(target.name, target.descriptor)]
                     if m not in abstract and target.cls in all_supers(m.cls)
                 )
 
@@ -343,7 +395,11 @@ def analyze(apk_path: str, max_caller_depth: int = 6) -> Analysis:
             if m.name == "<clinit>":
                 continue
             for written in field_writes.get(m, ()):
-                users.update(r for r in field_readers.get(written, ()) if r.name not in ("<init>", "<clinit>"))
+                users.update(
+                    r
+                    for r in field_readers.get(written, ())
+                    if r.name not in ("<init>", "<clinit>")
+                )
 
     # -- anchors
     anchors: list[Anchor] = []
@@ -375,7 +431,13 @@ def analyze(apk_path: str, max_caller_depth: int = 6) -> Analysis:
             continue
         for prefix in prefixes:
             for sink in dx.find_methods(classname="^" + re.escape(prefix), methodname=name_re):
-                role = "read" if re.match(r"^(read|subscribe|observe|monitor|setNotif|enableNot|setupNot)", sink.name) else "write"
+                role = (
+                    "read"
+                    if re.match(
+                        r"^(read|subscribe|observe|monitor|setNotif|enableNot|setupNot)", sink.name
+                    )
+                    else "write"
+                )
                 for caller_cls, caller, _ in sink.get_xref_from():
                     if app_code(caller_cls.name):
                         anchors.append(Anchor(_ref(caller), role, f"{wrapper}:{sink.name}"))
@@ -431,7 +493,7 @@ def slice_for(
 ) -> dict[MethodRef, str]:
     """Methods relevant to one UUID, each with the reason it was included."""
     seeds = analysis.uuid_users.get(uuid, set())
-    picked: dict[MethodRef, str] = {m: "uses UUID" for m in seeds}
+    picked: dict[MethodRef, str] = dict.fromkeys(seeds, "uses UUID")
     seed_outers = {outer_class(m.cls) for m in seeds}
 
     for a in analysis.anchors:
@@ -459,7 +521,7 @@ def slice_for(
     # parser it contains). That costs one step - or none for objects that are
     # recognisably callbacks, since `flow.mapNotNull { parse(it) }` is one
     # logical call spread over several generated classes.
-    cost: dict[MethodRef, int] = {m: 0 for m in picked}
+    cost: dict[MethodRef, int] = dict.fromkeys(picked, 0)
     queue = deque(picked)
 
     def visit(m: MethodRef, target: MethodRef, step: int, why: str) -> None:
@@ -476,7 +538,9 @@ def slice_for(
     while queue:
         m = queue.popleft()
         for callee in analysis.callees.get(m, ()):
-            free = callee.cls in analysis.callback_classes and (callee.name == "<init>" or callee.cls == m.cls)
+            free = callee.cls in analysis.callback_classes and (
+                callee.name == "<init>" or callee.cls == m.cls
+            )
             visit(m, callee, 0 if free else 1, "called")
         if m.name == "<init>":
             step = 0 if m.cls in analysis.callback_classes else 1
@@ -490,6 +554,11 @@ def slice_for(
         if m not in picked and outer_class(m.cls) in outers:
             picked[m] = "shows data in the UI of a picked class"
     for m in list(analysis.byte_score):
-        if m not in picked and "$" in m.cls and outer_class(m.cls) in outers and analysis.byte_score[m] > 0:
+        if (
+            m not in picked
+            and "$" in m.cls
+            and outer_class(m.cls) in outers
+            and analysis.byte_score[m] > 0
+        ):
             picked[m] = "inner/lambda of a picked class with byte handling"
     return picked

@@ -13,7 +13,7 @@ context you need to interpret the rest".
 from __future__ import annotations
 
 import enum
-from dataclasses import dataclass, field, asdict
+from dataclasses import asdict, dataclass, field
 from typing import Any
 
 
@@ -47,28 +47,28 @@ class Severity(enum.Enum):
     HIGH = 3
     CRITICAL = 4
 
-    def __lt__(self, other: "Severity") -> bool:
+    def __lt__(self, other: Severity) -> bool:
         if not isinstance(other, Severity):
             return NotImplemented
         return self.value < other.value
 
-    def __le__(self, other: "Severity") -> bool:
+    def __le__(self, other: Severity) -> bool:
         if not isinstance(other, Severity):
             return NotImplemented
         return self.value <= other.value
 
-    def __gt__(self, other: "Severity") -> bool:
+    def __gt__(self, other: Severity) -> bool:
         if not isinstance(other, Severity):
             return NotImplemented
         return self.value > other.value
 
-    def __ge__(self, other: "Severity") -> bool:
+    def __ge__(self, other: Severity) -> bool:
         if not isinstance(other, Severity):
             return NotImplemented
         return self.value >= other.value
 
     @classmethod
-    def parse(cls, text: str) -> "Severity":
+    def parse(cls, text: str) -> Severity:
         try:
             return cls[text.strip().upper()]
         except KeyError:
@@ -92,12 +92,12 @@ class Confidence(enum.Enum):
 class Finding:
     """One security-relevant observation about a device."""
 
-    check: str                       # stable id, e.g. "link.no-encryption"
-    title: str                       # one line, human readable
+    check: str  # stable id, e.g. "link.no-encryption"
+    title: str  # one line, human readable
     severity: Severity
-    description: str = ""            # why this matters
+    description: str = ""  # why this matters
     confidence: Confidence = Confidence.CONFIRMED
-    target: str | None = None        # MAC / UUID / handle this applies to
+    target: str | None = None  # MAC / UUID / handle this applies to
     evidence: dict[str, Any] = field(default_factory=dict)
     remediation: str = ""
     references: list[str] = field(default_factory=list)

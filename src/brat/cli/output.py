@@ -7,16 +7,15 @@ consistent output helpers for commands.
 from __future__ import annotations
 
 import sys
+from collections.abc import Iterator
 from contextlib import contextmanager
 from enum import StrEnum
-from typing import TYPE_CHECKING, Any, Iterator
+from typing import TYPE_CHECKING, Any
 
 from pydantic import BaseModel
 from rich.console import Console
-from rich.panel import Panel
 from rich.progress import Progress, SpinnerColumn, TextColumn
 from rich.table import Table
-from rich.text import Text
 
 if TYPE_CHECKING:
     from ..model.envelope import Envelope
@@ -84,11 +83,13 @@ class Output:
         else:
             import json
 
-            json_str = json.dumps(data, indent=2 if self.format == OutputFormat.JSON else None, default=str)
+            json_str = json.dumps(
+                data, indent=2 if self.format == OutputFormat.JSON else None, default=str
+            )
 
         self._console.print(json_str, highlight=False)
 
-    def print_envelope(self, envelope: "Envelope[Any]") -> None:
+    def print_envelope(self, envelope: Envelope[Any]) -> None:
         """Print a result envelope in the appropriate format."""
         if self.is_json:
             self.print_json(envelope)
@@ -96,7 +97,7 @@ class Output:
             # Text mode - format nicely
             self._print_envelope_text(envelope)
 
-    def _print_envelope_text(self, envelope: "Envelope[Any]") -> None:
+    def _print_envelope_text(self, envelope: Envelope[Any]) -> None:
         """Print envelope in human-readable format."""
         # Status line
         status_style = "green" if envelope.status == "ok" else "red"

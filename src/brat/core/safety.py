@@ -11,15 +11,15 @@ from __future__ import annotations
 
 import json
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from enum import IntEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
-from .errors import OUT_OF_SCOPE, SAFETY_REFUSED, SafetyError
+from .errors import OUT_OF_SCOPE, SAFETY_REFUSED
 
 if TYPE_CHECKING:
-    from ..model.address import BdAddr
+    pass
 
 
 class ActionLevel(IntEnum):
@@ -70,7 +70,7 @@ def accept_first_use_notice(config_path: Path | None = None) -> None:
     """Record acceptance of the responsible-use notice."""
     path = (config_path or _config_dir()) / "notice_accepted"
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(datetime.now(timezone.utc).isoformat() + "\n")
+    path.write_text(datetime.now(UTC).isoformat() + "\n")
 
 
 class Scope:
@@ -219,7 +219,7 @@ class AuditLog:
             return  # Don't log OBSERVE actions
 
         entry = {
-            "ts": datetime.now(timezone.utc).isoformat(),
+            "ts": datetime.now(UTC).isoformat(),
             "run_id": run_id,
             "command": command,
             "level": level.name,

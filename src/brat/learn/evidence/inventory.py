@@ -20,7 +20,9 @@ from pathlib import PurePosixPath
 # Hermes bytecode files start with this 8-byte magic (0x1F1903C103BC1FC6, LE).
 HERMES_MAGIC = bytes.fromhex("c61fbc03c103191f")
 
-UUID_ASCII = re.compile(rb"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}")
+UUID_ASCII = re.compile(
+    rb"[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}"
+)
 UUID_UTF16 = re.compile(
     rb"(?:[0-9a-fA-F]\x00){8}-\x00(?:[0-9a-fA-F]\x00){4}-\x00(?:[0-9a-fA-F]\x00){4}-\x00"
     rb"(?:[0-9a-fA-F]\x00){4}-\x00(?:[0-9a-fA-F]\x00){12}"
@@ -31,8 +33,17 @@ SIG_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 # (framework, glob patterns on zip entry names). First match per framework wins.
 FRAMEWORK_MARKERS: dict[str, list[str]] = {
     "flutter": ["lib/*/libflutter.so", "assets/flutter_assets/*"],
-    "react-native": ["assets/index.android.bundle", "lib/*/libreactnativejni.so", "lib/*/libreactnative.so"],
-    "xamarin": ["assemblies/*", "lib/*/libmonodroid.so", "lib/*/libmonosgen-2.0.so", "lib/*/libxamarin-app.so"],
+    "react-native": [
+        "assets/index.android.bundle",
+        "lib/*/libreactnativejni.so",
+        "lib/*/libreactnative.so",
+    ],
+    "xamarin": [
+        "assemblies/*",
+        "lib/*/libmonodroid.so",
+        "lib/*/libmonosgen-2.0.so",
+        "lib/*/libxamarin-app.so",
+    ],
     "cordova": ["assets/www/cordova.js", "assets/www/index.html"],
     "capacitor": ["assets/capacitor.config.json", "assets/public/index.html"],
     "unity": ["lib/*/libunity.so", "lib/*/libil2cpp.so"],
@@ -86,7 +97,7 @@ class Inventory:
     entries: int
     dex_files: list[str]
     frameworks: list[str]
-    js_bundle: str | None            # "hermes" | "javascript" | None
+    js_bundle: str | None  # "hermes" | "javascript" | None
     native_libs: list[NativeLib]
     uuids: dict[str, UuidHit]
     notes: list[str] = field(default_factory=list)
@@ -115,15 +126,26 @@ class Inventory:
                 for lib in self.native_libs
             ],
             "uuids": {
-                u: {"files": h.files, "sig_short": h.short}
-                for u, h in sorted(self.uuids.items())
+                u: {"files": h.files, "sig_short": h.short} for u, h in sorted(self.uuids.items())
             },
             "notes": self.notes,
         }
 
 
 # Files worth scanning for UUIDs. Images, fonts and the like are skipped.
-_SCAN_SUFFIXES = (".dex", ".so", ".bundle", ".js", ".hbc", ".dll", ".blob", ".json", ".xml", ".txt", ".arsc")
+_SCAN_SUFFIXES = (
+    ".dex",
+    ".so",
+    ".bundle",
+    ".js",
+    ".hbc",
+    ".dll",
+    ".blob",
+    ".json",
+    ".xml",
+    ".txt",
+    ".arsc",
+)
 _MAX_SCAN_BYTES = 64 * 1024 * 1024
 
 
@@ -139,7 +161,8 @@ def inspect_apk(path: str) -> Inventory:
         names = [i.filename for i in infos]
 
         frameworks = [
-            fw for fw, patterns in FRAMEWORK_MARKERS.items()
+            fw
+            for fw, patterns in FRAMEWORK_MARKERS.items()
             if any(fnmatch.fnmatch(n, p) for p in patterns for n in names)
         ]
 

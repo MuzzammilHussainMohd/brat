@@ -52,9 +52,7 @@ def _run(cmd: list[str], timeout: float = 5.0) -> tuple[int, str]:
     if not shutil.which(cmd[0]):
         return 127, f"{cmd[0]} not installed"
     try:
-        proc = subprocess.run(
-            cmd, capture_output=True, text=True, timeout=timeout, check=False
-        )
+        proc = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, check=False)
         return proc.returncode, (proc.stdout + proc.stderr).strip()
     except subprocess.TimeoutExpired:
         return 124, "timed out"
@@ -75,9 +73,7 @@ async def _bluez_adapters() -> tuple[list[dict], str | None]:
         return [], "dbus-fast not installed"
 
     try:
-        bus = await asyncio.wait_for(
-            MessageBus(bus_type=BusType.SYSTEM).connect(), timeout=5.0
-        )
+        bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), timeout=5.0)
     except Exception as exc:  # noqa: BLE001
         return [], f"cannot reach the system bus: {exc}"
 
@@ -202,17 +198,13 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
             "platform",
             is_linux,
             detail=f"{platform.system()} {platform.release()}",
-            fix="BRAT's peripheral commands require Linux with BlueZ."
-            if not is_linux
-            else "",
+            fix="BRAT's peripheral commands require Linux with BlueZ." if not is_linux else "",
             fatal_for=["impersonate", "inject"] if not is_linux else [],
         )
     )
 
     # -- python libraries ---------------------------------------------------
     try:
-        import bleak
-
         from importlib.metadata import version
 
         checks.append(Check("bleak", True, detail=f"version {version('bleak')}"))
@@ -228,8 +220,9 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
         )
 
     try:
-        import bless  # noqa: F401
         from importlib.metadata import version
+
+        import bless  # noqa: F401
 
         checks.append(Check("bless", True, detail=f"version {version('bless')}"))
     except Exception:  # noqa: BLE001
@@ -278,9 +271,7 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
     if rc == 0:
         checks.append(Check("bluez", True, detail=out.strip()))
     else:
-        checks.append(
-            Check("bluez", False, detail=out.strip(), fix="Install the bluez package.")
-        )
+        checks.append(Check("bluez", False, detail=out.strip(), fix="Install the bluez package."))
 
     # -- adapters -----------------------------------------------------------
     adapters, error = await _bluez_adapters()
@@ -353,13 +344,10 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
     # Exceeded" error with no obvious cause. This check exists so that
     # diagnosis doesn't require manually querying LEAdvertisingManager1 over
     # D-Bus, as this session had to.
-    dangling = [
-        a for a in advertisers if a.get("active_instances", 0) > 0
-    ]
+    dangling = [a for a in advertisers if a.get("active_instances", 0) > 0]
     if dangling:
         dangling_desc = ", ".join(
-            f"{a['name']} ({a['active_instances']}/{a['supported_instances']})"
-            for a in dangling
+            f"{a['name']} ({a['active_instances']}/{a['supported_instances']})" for a in dangling
         )
         checks.append(
             Check(
@@ -391,15 +379,9 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
     usable = [
         a
         for a in advertisers
-        if a["powered"]
-        and a["controller_address"] != "00:00:00:00:00:00"
-        and not _is_zephyr_hci(a)
+        if a["powered"] and a["controller_address"] != "00:00:00:00:00:00" and not _is_zephyr_hci(a)
     ]
-    covered = (
-        f" - not usable for peripheral mode, but {usable[0]['name']} is"
-        if usable
-        else ""
-    )
+    covered = f" - not usable for peripheral mode, but {usable[0]['name']} is" if usable else ""
 
     zero_addr = [a for a in adapters if a["controller_address"] == "00:00:00:00:00:00"]
     unreadable = [a for a in adapters if a["controller_address"] is None]
@@ -440,9 +422,7 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
             Check(
                 "adapter-address",
                 True,
-                detail="; ".join(
-                    f"{a['name']} {a['controller_address']}" for a in adapters
-                ),
+                detail="; ".join(f"{a['name']} {a['controller_address']}" for a in adapters),
             )
         )
 
@@ -460,9 +440,7 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
                 "adapter-firmware",
                 bool(usable),
                 warn=bool(usable),
-                detail="; ".join(
-                    f"{a['name']} is an nRF/Zephyr hci_usb controller" for a in zephyr
-                )
+                detail="; ".join(f"{a['name']} is an nRF/Zephyr hci_usb controller" for a in zephyr)
                 + (covered or " - detected, but not supported for peripheral mode"),
                 fix="Use a generic USB Bluetooth adapter (Intel, Realtek, CSR) for "
                 "impersonate and inject; keep this dongle for sniffing. This firmware "
@@ -543,9 +521,7 @@ async def run_checks() -> tuple[list[Check], list[dict]]:
     # An empty feature list or a zero TX power range means the controller
     # cannot honour the advertising hints bless sets unconditionally.
     featureless = [
-        a
-        for a in advertisers
-        if not a["supported_features"] or a["max_tx_power"] in (0, None)
+        a for a in advertisers if not a["supported_features"] or a["max_tx_power"] in (0, None)
     ]
     if featureless and not zephyr:
         checks.append(
@@ -600,7 +576,15 @@ def _text(report: Report, console: Console) -> None:
         # and that single fact explains an otherwise baffling inability to
         # advertise. A rejection reason belongs here, not only in the checks.
         console.table(
-            ["NAME", "BLUEZ ADDR", "CTRL ADDR", "POWERED", "GATT SERVER", "ADV SLOTS", "PERIPHERAL"],
+            [
+                "NAME",
+                "BLUEZ ADDR",
+                "CTRL ADDR",
+                "POWERED",
+                "GATT SERVER",
+                "ADV SLOTS",
+                "PERIPHERAL",
+            ],
             [
                 [
                     a["name"],

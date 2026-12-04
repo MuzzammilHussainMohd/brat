@@ -23,7 +23,9 @@ async def execute(args, console: Console) -> Report:
     frames = load_any(args.trace).frames() if args.trace else None
     report = Report(command="score", target=truth.slug)
     report.data = score(inferred, truth, frames=frames)
-    report.data["headline"] = {name: _dig(report.data, path) for name, path in HEADLINE_METRICS.items()}
+    report.data["headline"] = {
+        name: _dig(report.data, path) for name, path in HEADLINE_METRICS.items()
+    }
     if report.data["memorization_risk"]:
         report.note(
             "Ground truth is tagged standard_spec: a model may have memorised the published "
@@ -31,7 +33,9 @@ async def execute(args, console: Console) -> Report:
             "aggregates."
         )
     if truth.evaluation is None:
-        report.note("Ground truth has no evaluation.category, so aggregates will file it as uncategorised.")
+        report.note(
+            "Ground truth has no evaluation.category, so aggregates will file it as uncategorised."
+        )
     return report
 
 
@@ -51,19 +55,27 @@ def render(report: Report, console: Console) -> None:
     frame = data.get("frame")
     if frame:
         f = frame["frames"]
-        console.kv("frames", f"{f['decoded']}/{f['total']} decoded, {f['checksum_ok']} checksum-valid")
+        console.kv(
+            "frames", f"{f['decoded']}/{f['total']} decoded, {f['checksum_ok']} checksum-valid"
+        )
         crc = frame["checksum"]
         console.kv(
             "checksum",
-            ", ".join(f"{k} {'ok' if v else ('-' if v is None else 'WRONG')}" for k, v in crc.items()),
+            ", ".join(
+                f"{k} {'ok' if v else ('-' if v is None else 'WRONG')}" for k, v in crc.items()
+            ),
         )
         roles = frame["roles"]
         console.kv(
             "roles (decoded)",
-            ", ".join(f"{k} {'ok' if v else ('-' if v is None else 'WRONG')}" for k, v in roles.items()),
+            ", ".join(
+                f"{k} {'ok' if v else ('-' if v is None else 'WRONG')}" for k, v in roles.items()
+            ),
         )
     else:
         console.kv("frames", "inferred profile has no protocol block")
 
     console.write()
-    console.table(["METRIC", "SCORE"], [[name, _fmt(value)] for name, value in data["headline"].items()])
+    console.table(
+        ["METRIC", "SCORE"], [[name, _fmt(value)] for name, value in data["headline"].items()]
+    )

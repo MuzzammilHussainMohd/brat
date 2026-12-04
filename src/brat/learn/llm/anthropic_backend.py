@@ -23,7 +23,9 @@ class AnthropicBackend:
         try:
             import anthropic
         except ImportError as exc:
-            raise LLMError("the anthropic provider needs the SDK: pip install 'brat-ble[llm]'") from exc
+            raise LLMError(
+                "the anthropic provider needs the SDK: pip install 'brat-ble[llm]'"
+            ) from exc
         kwargs = {"timeout": config.timeout, "max_retries": 2}
         key = config.api_key()
         if key:
@@ -63,7 +65,8 @@ class AnthropicBackend:
                 "input_tokens": usage.input_tokens or 0,
                 "output_tokens": usage.output_tokens or 0,
                 "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None) or 0,
-                "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None) or 0,
+                "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None)
+                or 0,
             },
             determinism={
                 "temperature_sent": None,

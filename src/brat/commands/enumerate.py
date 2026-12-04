@@ -134,9 +134,7 @@ def _summarize(info: dict) -> dict:
         "characteristic_count": len(chars),
         "writable_count": sum(1 for c in chars if _WRITE_PROPS & set(c["properties"])),
         "readable_count": sum(1 for c in chars if "read" in c["properties"]),
-        "notifiable_count": sum(
-            1 for c in chars if {"notify", "indicate"} & set(c["properties"])
-        ),
+        "notifiable_count": sum(1 for c in chars if {"notify", "indicate"} & set(c["properties"])),
     }
 
 
@@ -190,13 +188,9 @@ def _add_findings(report: Report, info: dict) -> None:
                                 if match.confidence == "high"
                                 else "gatt.possible-credential-in-value"
                             ),
-                            title=(
-                                f"Characteristic value looks like a credential ({match.kind})"
-                            ),
+                            title=(f"Characteristic value looks like a credential ({match.kind})"),
                             severity=(
-                                Severity.CRITICAL
-                                if match.confidence == "high"
-                                else Severity.MEDIUM
+                                Severity.CRITICAL if match.confidence == "high" else Severity.MEDIUM
                             ),
                             target=char["uuid"],
                             confidence=Confidence.CONFIRMED,
@@ -241,9 +235,7 @@ def render(report: Report, console: Console) -> None:
         console.write()
         srisk = risk_for(service["uuid"])
         marker = console.yellow(" <-- " + srisk.label) if srisk else ""
-        console.write(
-            f"  {console.bold(uuid_label(service['uuid'], 'service'))}{marker}"
-        )
+        console.write(f"  {console.bold(uuid_label(service['uuid'], 'service'))}{marker}")
         console.write(f"  {console.dim(service['uuid'])}")
 
         for char in service["characteristics"]:

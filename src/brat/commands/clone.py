@@ -17,7 +17,7 @@ purpose when a transparent serial service is detected.
 from __future__ import annotations
 
 import asyncio
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from bleak import BleakClient
@@ -25,6 +25,7 @@ from bleak import BleakClient
 from ..core import ble
 from ..core.console import Console
 from ..core.findings import Finding, Severity
+from ..core.peripheral import _UNSERVABLE_PROPERTIES
 from ..core.profile import (
     AdvertisingSpec,
     CharacteristicSpec,
@@ -37,12 +38,10 @@ from ..core.profile import (
     load_profile,
 )
 from ..core.protocol import ProtocolEngine
-from ..core.peripheral import _UNSERVABLE_PROPERTIES
 from ..core.report import Report
-from ..core.uuids import is_sig
+from ..core.uuids import is_sig, risk_for, short_form
 from ..core.uuids import label as uuid_label
 from ..core.uuids import normalize as norm_uuid
-from ..core.uuids import risk_for, short_form
 
 # BlueZ owns these and refuses to let a GATT server register them, so a profile
 # claiming to advertise one describes a device it can never actually serve.
@@ -95,18 +94,12 @@ def _advertisable_uuids(scan_result, services) -> tuple[list[str], list[tuple[st
     So the enumerated GATT tree is the authority: a profile may only advertise
     a service it can actually serve.
     """
-    served = {
-        norm_uuid(s.uuid)
-        for s in services
-        if norm_uuid(s.uuid) not in _BLUEZ_OWNED
-    }
-    characteristics = {
-        norm_uuid(c.uuid) for s in services for c in s.characteristics
-    }
+    served = {norm_uuid(s.uuid) for s in services if norm_uuid(s.uuid) not in _BLUEZ_OWNED}
+    characteristics = {norm_uuid(c.uuid) for s in services for c in s.characteristics}
 
     kept: list[str] = []
     rejected: list[tuple[str, str]] = []
-    for raw in (scan_result.service_uuids if scan_result else []):
+    for raw in scan_result.service_uuids if scan_result else []:
         uuid = norm_uuid(raw)
         if uuid in served:
             if uuid not in kept:
@@ -137,6 +130,7 @@ def _advertisable_uuids(scan_result, services) -> tuple[list[str], list[tuple[st
     vendor = [u for u in sorted(served) if not is_sig(u)]
     fallback = vendor or sorted(served)
     return fallback[:1], rejected
+
 
 # Characteristics whose captured contents are per-unit or personal. Cloning
 # copies them verbatim, so the operator gets told they are in the file.
@@ -180,9 +174,7 @@ async def execute(args, console: Console) -> Report:
     scan_result: ble.ScanResult | None = None
     try:
         seen = await ble.scan(timeout=min(args.timeout, 8.0), adapter=args.adapter)
-        scan_result = next(
-            (r for r in seen if r.address.lower() == args.address.lower()), None
-        )
+        scan_result = next((r for r in seen if r.address.lower() == args.address.lower()), None)
     except Exception as exc:  # noqa: BLE001
         report.note(f"Advertising scan failed ({exc}).")
 
@@ -250,8 +242,7 @@ async def execute(args, console: Console) -> Report:
         slug=slug,
         name=device_name,
         vendor=args.vendor or "",
-        source=f"brat clone from {args.address} on "
-        f"{datetime.now(timezone.utc).date().isoformat()}",
+        source=f"brat clone from {args.address} on {datetime.now(UTC).date().isoformat()}",
     )
 
     advertisable, rejected_uuids = _advertisable_uuids(scan_result, services)
@@ -273,9 +264,7 @@ async def execute(args, console: Console) -> Report:
         local_name=(scan_result.name if scan_result else device_name),
         service_uuids=list(advertisable),
         manufacturer_data=(
-            {k: v.hex() for k, v in scan_result.manufacturer_data.items()}
-            if scan_result
-            else {}
+            {k: v.hex() for k, v in scan_result.manufacturer_data.items()} if scan_result else {}
         ),
         appearance=scan_result.appearance if scan_result else None,
     )
@@ -308,8 +297,7 @@ async def execute(args, console: Console) -> Report:
                 properties=servable,
                 handle=char.handle,
                 descriptors=[
-                    DescriptorSpec(uuid=d["uuid"], name=d["name"])
-                    for d in char.descriptors
+                    DescriptorSpec(uuid=d["uuid"], name=d["name"]) for d in char.descriptors
                 ],
             )
 
@@ -331,8 +319,7 @@ async def execute(args, console: Console) -> Report:
                     "serve - omitted from properties so this profile stays servable"
                 )
                 unservable_props.append(
-                    f"{uuid_label(char.uuid, 'characteristic')} ({char.uuid}): "
-                    f"{', '.join(dropped)}"
+                    f"{uuid_label(char.uuid, 'characteristic')} ({char.uuid}): {', '.join(dropped)}"
                 )
             if notes:
                 cspec.notes = "; ".join(notes)
@@ -362,9 +349,7 @@ async def execute(args, console: Console) -> Report:
     # clone cannot know the actual frame format from GATT structure alone).
     # No point scaffolding a protocol block when one was just supplied.
     protocol_hint = (
-        _protocol_hint(profile)
-        if not args.no_protocol_stub and not profile.protocol_config
-        else ""
+        _protocol_hint(profile) if not args.no_protocol_stub and not profile.protocol_config else ""
     )
 
     # -- write --------------------------------------------------------------
@@ -392,7 +377,7 @@ async def execute(args, console: Console) -> Report:
         )
 
     header = HEADER_TEMPLATE.format(
-        timestamp=datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        timestamp=datetime.now(UTC).isoformat(timespec="seconds"),
         address=args.address,
         adapter=args.adapter or "default",
         slug=slug,
@@ -417,9 +402,7 @@ async def execute(args, console: Console) -> Report:
         "sensitive_characteristics": profile.security.sensitive_characteristics,
         "identifiers_captured": pii_found,
         "advertising_uuids": list(profile.advertising.service_uuids),
-        "advertising_uuids_rejected": [
-            {"uuid": u, "reason": why} for u, why in rejected_uuids
-        ],
+        "advertising_uuids_rejected": [{"uuid": u, "reason": why} for u, why in rejected_uuids],
         "unservable_properties": unservable_props,
         "protocol": profile.protocol_config.get("name") if profile.protocol_config else None,
         "validation_problems": problems,
@@ -480,9 +463,7 @@ async def execute(args, console: Console) -> Report:
 
 def _derive_slug(scan_result: ble.ScanResult | None, address: str) -> str:
     if scan_result and scan_result.name:
-        cleaned = "".join(
-            ch.lower() if ch.isalnum() else "_" for ch in scan_result.name
-        ).strip("_")
+        cleaned = "".join(ch.lower() if ch.isalnum() else "_" for ch in scan_result.name).strip("_")
         cleaned = "_".join(part for part in cleaned.split("_") if part)
         if cleaned:
             return cleaned

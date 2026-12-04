@@ -13,7 +13,6 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass, field
-from datetime import datetime, timezone
 from typing import TYPE_CHECKING, Any, Generic, Protocol, TypeVar
 
 from pydantic import BaseModel
@@ -59,7 +58,7 @@ class Command(Protocol[Req, Res]):
     request_model: type[Req]
     result_model: type[Res]
 
-    async def run(self, req: Req, ctx: "RunContext") -> CommandOutcome[Res]:
+    async def run(self, req: Req, ctx: RunContext) -> CommandOutcome[Res]:
         """Execute the command."""
         ...
 

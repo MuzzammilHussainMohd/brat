@@ -37,9 +37,7 @@ def load_frames(path: str, include_tx: bool = False) -> list[bytes]:
     entries = session.get("entries", [])
     wanted = {"rx", "tx"} if include_tx else {"rx"}
     return [
-        bytes.fromhex(e["hex"])
-        for e in entries
-        if e.get("direction") in wanted and e.get("hex")
+        bytes.fromhex(e["hex"]) for e in entries if e.get("direction") in wanted and e.get("hex")
     ]
 
 
@@ -71,7 +69,10 @@ def _synth(args, console: Console) -> Report:
 
     out = Path(args.out_dir).expanduser()
     out.mkdir(parents=True, exist_ok=True)
-    truth.save(out / "truth.yaml", header="# Ground truth for this synthetic capture. Never feed to inference.\n")
+    truth.save(
+        out / "truth.yaml",
+        header="# Ground truth for this synthetic capture. Never feed to inference.\n",
+    )
     capture.trace.save(out / "trace.jsonl")
     (out / "labels.jsonl").write_text("".join(json.dumps(label) + "\n" for label in capture.labels))
     (out / "session.json").write_text(json.dumps(capture.trace.to_session_log(), indent=1))
@@ -151,8 +152,7 @@ def _infer(args, console: Console) -> Report:
             }
         ),
         "checksum_candidates": [
-            {"algorithm": a, "byte_order": b, "covers_from": c}
-            for a, b, c, _ in result.crc_matches
+            {"algorithm": a, "byte_order": b, "covers_from": c} for a, b, c, _ in result.crc_matches
         ],
         "self_check": {
             "frames": len(frames),
@@ -282,8 +282,7 @@ def _render_infer(data: dict, console: Console) -> None:
     rows.append(
         [
             "length field",
-            f"offset {length['offset']}, {length['type']}, "
-            f"frame = payload + {length['overhead']}"
+            f"offset {length['offset']}, {length['type']}, frame = payload + {length['overhead']}"
             if length
             else "not identified",
         ]
@@ -302,9 +301,7 @@ def _render_infer(data: dict, console: Console) -> None:
         rows.append(
             [
                 "checksum",
-                "  |  ".join(
-                    f"{c['algorithm']} {c['byte_order']}-endian" for c in candidates
-                ),
+                "  |  ".join(f"{c['algorithm']} {c['byte_order']}-endian" for c in candidates),
             ]
         )
     else:
@@ -318,8 +315,7 @@ def _render_infer(data: dict, console: Console) -> None:
         console.error(f"the inferred block does not build: {check['build_error']}")
     elif check["decoded"] == check["frames"] and check["checksum_verified"] == check["frames"]:
         console.ok(
-            f"Self-check: all {check['frames']} frames decode and verify against the "
-            "block below."
+            f"Self-check: all {check['frames']} frames decode and verify against the block below."
         )
     else:
         console.warn(
@@ -357,8 +353,7 @@ def _render_decode(data: dict, console: Console) -> None:
             console.warn("    checksum did not verify - the crc block may be wrong")
         for reply in entry.get("would_reply", []):
             console.write(
-                f"    -> +{reply['delay']:.2f}s  {reply['label']:<14} "
-                f"{reply['hex'].upper()}"
+                f"    -> +{reply['delay']:.2f}s  {reply['label']:<14} {reply['hex'].upper()}"
             )
         if entry.get("reply_error"):
             console.error(f"    reply could not be built: {entry['reply_error']}")

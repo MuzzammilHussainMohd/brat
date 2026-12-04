@@ -27,10 +27,11 @@ import hashlib
 import json
 import os
 import time
+from collections.abc import Callable
 from dataclasses import asdict, dataclass, field
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, Callable, Protocol
+from typing import Any, Protocol
 
 import yaml
 
@@ -65,7 +66,7 @@ class LLMConfig:
     # openai_compatible only; sent only when set
     temperature: float | None = None
     seed: int | None = None
-    json_mode: str = "schema"            # schema | object
+    json_mode: str = "schema"  # schema | object
     # file only: where prompts are written and answers are read from
     exchange_dir: str | None = None
     # optional, for cost logging; USD per million tokens
@@ -83,7 +84,7 @@ class LLMConfig:
             raise LLMError("the file provider needs exchange_dir")
 
     @classmethod
-    def from_dict(cls, d: dict) -> "LLMConfig":
+    def from_dict(cls, d: dict) -> LLMConfig:
         known = set(cls.__dataclass_fields__)
         unknown = set(d) - known
         if unknown:
@@ -91,14 +92,21 @@ class LLMConfig:
         return cls(**d)
 
     @classmethod
-    def load(cls, path: str | Path) -> "LLMConfig":
+    def load(cls, path: str | Path) -> LLMConfig:
         doc = yaml.safe_load(Path(path).expanduser().read_text()) or {}
         return cls.from_dict(doc.get("llm", doc))
 
     def identity(self) -> dict:
         """Everything that can change a response - and therefore the cache key."""
         out = asdict(self)
-        for key in ("api_key_env", "timeout", "max_attempts", "price_input_per_mtok", "price_output_per_mtok", "exchange_dir"):
+        for key in (
+            "api_key_env",
+            "timeout",
+            "max_attempts",
+            "price_input_per_mtok",
+            "price_output_per_mtok",
+            "exchange_dir",
+        ):
             out.pop(key)
         return out
 
@@ -168,8 +176,14 @@ def canonical(obj: Any) -> str:
 
 def request_hash(config: LLMConfig, system: str, user: str, schema: dict, run_index: int) -> str:
     material = canonical(
-        {"v": CACHE_FORMAT, "llm": config.identity(), "system": system, "user": user,
-         "schema": schema, "run_index": run_index}
+        {
+            "v": CACHE_FORMAT,
+            "llm": config.identity(),
+            "system": system,
+            "user": user,
+            "schema": schema,
+            "run_index": run_index,
+        }
     )
     return hashlib.sha256(material.encode()).hexdigest()
 
@@ -337,4 +351,4 @@ class LLMClient:
 
 
 def _now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    return datetime.now(UTC).isoformat(timespec="milliseconds")

@@ -8,7 +8,7 @@ This is what tests, MCP servers, and agents use.
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TYPE_CHECKING, Any, TypeVar
 
 from pydantic import BaseModel
@@ -35,7 +35,7 @@ def _get_version() -> str:
 async def run(
     command_name: str,
     request: BaseModel,
-    ctx: "RunContext",
+    ctx: RunContext,
 ) -> Envelope[Any]:
     """Run a command and return the result envelope.
 
@@ -54,11 +54,11 @@ async def run(
     if cmd is None:
         raise KeyError(f"Command not found: {command_name}")
 
-    started_at = datetime.now(timezone.utc)
+    started_at = datetime.now(UTC)
 
     try:
         outcome: CommandOutcome[Any] = await cmd.run(request, ctx)
-        finished_at = datetime.now(timezone.utc)
+        finished_at = datetime.now(UTC)
 
         return Envelope(
             tool=ToolInfo(name="brat", version=_get_version()),
@@ -72,7 +72,7 @@ async def run(
         )
 
     except Exception as e:
-        finished_at = datetime.now(timezone.utc)
+        finished_at = datetime.now(UTC)
 
         return Envelope(
             tool=ToolInfo(name="brat", version=_get_version()),
@@ -90,7 +90,7 @@ async def run(
 def run_sync(
     command_name: str,
     request: BaseModel,
-    ctx: "RunContext",
+    ctx: RunContext,
 ) -> Envelope[Any]:
     """Synchronous version of run().
 

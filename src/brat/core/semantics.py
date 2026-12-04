@@ -56,16 +56,41 @@ PAYLOAD_TYPES = set(INT_TYPES) | set(SIGNED_TYPES) | set(MEDFLOAT_TYPES) | VARIA
 # `x-<name>` to make clear it falls outside what scoring can compare.
 SEMANTIC_LABELS = (
     # identity and session
-    "user_id", "device_id", "serial_number", "firmware_version", "hardware_version",
-    "session_token", "nonce", "sequence_number", "counter", "timestamp",
-    "status_code", "auth_state", "padding", "reserved", "unknown",
+    "user_id",
+    "device_id",
+    "serial_number",
+    "firmware_version",
+    "hardware_version",
+    "session_token",
+    "nonce",
+    "sequence_number",
+    "counter",
+    "timestamp",
+    "status_code",
+    "auth_state",
+    "padding",
+    "reserved",
+    "unknown",
     # device state
-    "battery_level", "alarm_setting", "alarm_state", "sensor_age",
-    "measurement_flags", "unit_flag", "record_count",
+    "battery_level",
+    "alarm_setting",
+    "alarm_state",
+    "sensor_age",
+    "measurement_flags",
+    "unit_flag",
+    "record_count",
     # physiological measurements
-    "glucose", "blood_pressure_systolic", "blood_pressure_diastolic",
-    "mean_arterial_pressure", "heart_rate", "body_temperature", "spo2",
-    "respiratory_rate", "weight", "lh_level", "insulin_dose",
+    "glucose",
+    "blood_pressure_systolic",
+    "blood_pressure_diastolic",
+    "mean_arterial_pressure",
+    "heart_rate",
+    "body_temperature",
+    "spo2",
+    "respiratory_rate",
+    "weight",
+    "lh_level",
+    "insulin_dose",
 )
 DIRECTIONS = ("request", "response", "push")
 
@@ -91,12 +116,26 @@ CLINICAL_QUANTITIES: dict[str, tuple[str, float, float]] = {
     "insulin_dose": ("[IU]", 0, 200),
 }
 _UNIT_ALIASES = {
-    "c": "Cel", "°c": "Cel", "degc": "Cel", "celsius": "Cel", "cel": "Cel",
-    "bpm": "bpm", "beats/min": "bpm", "/min": "/min", "breaths/min": "/min",
-    "%": "%", "percent": "%",
-    "mg/dl": "mg/dL", "mmol/l": "mmol/L",
-    "mmhg": "mm[Hg]", "mm hg": "mm[Hg]", "mm[hg]": "mm[Hg]",
-    "kg": "kg", "iu/l": "[IU]/L", "iu": "[IU]", "u": "[IU]",
+    "c": "Cel",
+    "°c": "Cel",
+    "degc": "Cel",
+    "celsius": "Cel",
+    "cel": "Cel",
+    "bpm": "bpm",
+    "beats/min": "bpm",
+    "/min": "/min",
+    "breaths/min": "/min",
+    "%": "%",
+    "percent": "%",
+    "mg/dl": "mg/dL",
+    "mmol/l": "mmol/L",
+    "mmhg": "mm[Hg]",
+    "mm hg": "mm[Hg]",
+    "mm[hg]": "mm[Hg]",
+    "kg": "kg",
+    "iu/l": "[IU]/L",
+    "iu": "[IU]",
+    "u": "[IU]",
 }
 
 
@@ -105,15 +144,24 @@ def normalize_quantity(text: str) -> str:
     if q.startswith("x-"):
         return q
     q = re.sub(r"[^a-z0-9]+", "_", q.lower()).strip("_")
-    aliases = {"sp_o2": "spo2", "oxygen_saturation": "spo2", "glucose": "blood_glucose",
-               "temperature": "body_temperature", "pulse_rate": "heart_rate", "pulse": "heart_rate",
-               "systolic": "blood_pressure_systolic", "diastolic": "blood_pressure_diastolic"}
+    aliases = {
+        "sp_o2": "spo2",
+        "oxygen_saturation": "spo2",
+        "glucose": "blood_glucose",
+        "temperature": "body_temperature",
+        "pulse_rate": "heart_rate",
+        "pulse": "heart_rate",
+        "systolic": "blood_pressure_systolic",
+        "diastolic": "blood_pressure_diastolic",
+    }
     return aliases.get(q, q)
 
 
 def normalize_unit(text: str) -> str:
     u = str(text).strip()
     return _UNIT_ALIASES.get(u.lower(), u)
+
+
 METHODS = ("hand", "infer", "llm", "spec", "synthetic")
 VERIFICATION = ("none", "offline", "active")
 EVAL_CATEGORIES = ("custom_known", "synthetic_variant", "standard_spec", "blind")
@@ -147,7 +195,7 @@ class Provenance:
     notes: str = ""
 
     @classmethod
-    def from_dict(cls, d: dict | None, where: str) -> "Provenance | None":
+    def from_dict(cls, d: dict | None, where: str) -> Provenance | None:
         if d is None:
             return None
         method = str(d.get("method", "hand"))
@@ -189,13 +237,15 @@ class ClinicalTag:
     decisions: list[str] = field(default_factory=list)
 
     @classmethod
-    def from_dict(cls, d: dict, where: str) -> "ClinicalTag":
+    def from_dict(cls, d: dict, where: str) -> ClinicalTag:
         if not d.get("quantity"):
             raise SemanticsError(f"{where}: clinical tag needs a quantity")
         rng = d.get("plausible_range")
         if rng is not None:
             if len(rng) != 2 or float(rng[0]) >= float(rng[1]):
-                raise SemanticsError(f"{where}: plausible_range must be [low, high] with low < high")
+                raise SemanticsError(
+                    f"{where}: plausible_range must be [low, high] with low < high"
+                )
             rng = (float(rng[0]), float(rng[1]))
         quantity = normalize_quantity(d["quantity"])
         if quantity not in CLINICAL_QUANTITIES and not quantity.startswith("x-"):
@@ -214,7 +264,7 @@ class ClinicalTag:
     def reference_limits(self) -> tuple[float, float] | None:
         entry = CLINICAL_QUANTITIES.get(self.quantity)
         if entry is None or (self.unit and self.unit != entry[0]):
-            return None          # unknown quantity, or a unit the limits are not in
+            return None  # unknown quantity, or a unit the limits are not in
         return entry[1], entry[2]
 
     def to_dict(self) -> dict:
@@ -238,7 +288,7 @@ class PayloadField:
     name: str
     type: str
     offset: int
-    length: int | None = None          # bytes/ascii; None = rest of payload
+    length: int | None = None  # bytes/ascii; None = rest of payload
     semantic: str = ""
     scale: float | None = None
     enum: dict[int, str] = field(default_factory=dict)
@@ -311,9 +361,7 @@ class PayloadField:
         if self.type in VARIABLE_TYPES:
             data = value.encode("ascii") if isinstance(value, str) else bytes(value)
             if self.length is not None and len(data) != self.length:
-                raise SemanticsError(
-                    f"field {self.name!r} is {self.length}B, got {len(data)}B"
-                )
+                raise SemanticsError(f"field {self.name!r} is {self.length}B, got {len(data)}B")
             return data
         if self.type in MEDFLOAT_TYPES:
             return (_encode_sfloat if self.type == "sfloat" else _encode_float11073)(float(value))
@@ -323,7 +371,9 @@ class PayloadField:
         try:
             return int(value).to_bytes(width, endian, signed=self.type in SIGNED_TYPES)
         except OverflowError:
-            raise SemanticsError(f"value {value} does not fit {self.type} field {self.name!r}") from None
+            raise SemanticsError(
+                f"value {value} does not fit {self.type} field {self.name!r}"
+            ) from None
 
 
 def _decode_sfloat(chunk: bytes) -> float:
@@ -336,14 +386,14 @@ def _decode_sfloat(chunk: bytes) -> float:
         exponent -= 0x10
     if mantissa in (0x07FF, 0x0800, 0x07FE, 0x0802) and exponent == 0:
         return math.nan
-    return mantissa * (10.0 ** exponent)
+    return mantissa * (10.0**exponent)
 
 
 def _encode_sfloat(value: float) -> bytes:
     for exponent in range(-8, 8):
-        mantissa = round(value / (10.0 ** exponent))
+        mantissa = round(value / (10.0**exponent))
         if -2046 <= mantissa <= 2045 and math.isclose(
-            mantissa * 10.0 ** exponent, value, rel_tol=1e-3, abs_tol=1e-9
+            mantissa * 10.0**exponent, value, rel_tol=1e-3, abs_tol=1e-9
         ):
             return (((exponent & 0xF) << 12) | (mantissa & 0x0FFF)).to_bytes(2, "little")
     raise SemanticsError(f"{value} cannot be represented as an IEEE-11073 SFLOAT")
@@ -355,14 +405,14 @@ def _decode_float11073(chunk: bytes) -> float:
     exponent = struct.unpack("b", bytes([raw >> 24]))[0]
     if mantissa >= 0x800000:
         mantissa -= 0x1000000
-    return mantissa * (10.0 ** exponent)
+    return mantissa * (10.0**exponent)
 
 
 def _encode_float11073(value: float) -> bytes:
     for exponent in range(-8, 8):
-        mantissa = round(value / (10.0 ** exponent))
+        mantissa = round(value / (10.0**exponent))
         if -0x7FFFFD <= mantissa <= 0x7FFFFD and math.isclose(
-            mantissa * 10.0 ** exponent, value, rel_tol=1e-6, abs_tol=1e-12
+            mantissa * 10.0**exponent, value, rel_tol=1e-6, abs_tol=1e-12
         ):
             return ((mantissa & 0xFFFFFF) | ((exponent & 0xFF) << 24)).to_bytes(4, "little")
     raise SemanticsError(f"{value} cannot be represented as an IEEE-11073 FLOAT")
@@ -441,9 +491,11 @@ class MessageSpec:
         return None if last.size is None else last.offset + last.size
 
     @classmethod
-    def from_dict(cls, d: dict) -> "MessageSpec":
+    def from_dict(cls, d: dict) -> MessageSpec:
         if d.get("cmd") is None and not d.get("uuid"):
-            raise SemanticsError(f"message needs cmd (framed protocol) or uuid (GATT-native): {d!r}")
+            raise SemanticsError(
+                f"message needs cmd (framed protocol) or uuid (GATT-native): {d!r}"
+            )
         cmd = as_int(d["cmd"]) if d.get("cmd") is not None else None
         uuid = norm_uuid(d["uuid"]) if d.get("uuid") else None
         ident = f"0x{cmd:02X}" if cmd is not None else uuid
@@ -472,10 +524,14 @@ class MessageSpec:
                 raise SemanticsError(
                     f"{where}.{spec.name}: only the last field may run to the end of the payload"
                 )
-            if i and ordered[i - 1].size is not None and (
-                ordered[i - 1].offset + ordered[i - 1].size > spec.offset
+            if (
+                i
+                and ordered[i - 1].size is not None
+                and (ordered[i - 1].offset + ordered[i - 1].size > spec.offset)
             ):
-                raise SemanticsError(f"{where}: fields {ordered[i - 1].name!r} and {spec.name!r} overlap")
+                raise SemanticsError(
+                    f"{where}: fields {ordered[i - 1].name!r} and {spec.name!r} overlap"
+                )
 
         return cls(
             cmd=cmd,
@@ -563,7 +619,7 @@ class StateMachine:
     provenance: Provenance | None = None
 
     @classmethod
-    def from_dict(cls, d: dict) -> "StateMachine":
+    def from_dict(cls, d: dict) -> StateMachine:
         states = [str(s) for s in d.get("states") or []]
         if not states:
             raise SemanticsError("state_machine needs at least one state")
@@ -578,7 +634,9 @@ class StateMachine:
                     raise SemanticsError(f"state_machine transition uses undeclared state {s!r}")
             direction = str(t.get("direction", "request"))
             if direction not in DIRECTIONS:
-                raise SemanticsError(f"state_machine transition direction {direction!r} not in {DIRECTIONS}")
+                raise SemanticsError(
+                    f"state_machine transition direction {direction!r} not in {DIRECTIONS}"
+                )
             transitions.append(Transition(source, target, as_int(t["on_cmd"]), direction))
         return cls(
             initial=initial,
@@ -592,7 +650,12 @@ class StateMachine:
             "initial": self.initial,
             "states": self.states,
             "transitions": [
-                {"from": t.source, "on_cmd": f"0x{t.on_cmd:02X}", "direction": t.direction, "to": t.target}
+                {
+                    "from": t.source,
+                    "on_cmd": f"0x{t.on_cmd:02X}",
+                    "direction": t.direction,
+                    "to": t.target,
+                }
                 for t in self.transitions
             ],
         }

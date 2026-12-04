@@ -21,7 +21,9 @@ import yaml
 _MAPPING_LINE = re.compile(r"^(\S+) -> (\S+):$")
 # A member line whose method is qualified with another class is an inline
 # frame: that class's code now lives inside this method.
-_INLINE_FRAME = re.compile(r"^\s+(?:\d+:\d+:)?\S+ ([\w$.]+)\.[\w$<>]+\(.*\)(?::\d+(?::\d+)?)? -> (\S+)$")
+_INLINE_FRAME = re.compile(
+    r"^\s+(?:\d+:\d+:)?\S+ ([\w$.]+)\.[\w$<>]+\(.*\)(?::\d+(?::\d+)?)? -> (\S+)$"
+)
 
 
 class R8Mapping:
@@ -61,7 +63,9 @@ def _load_bundles(evidence_dir: Path) -> dict[str, dict]:
     return bundles
 
 
-def score_evidence(evidence_dir: str | Path, truth_path: str | Path, mapping: str | Path | None = None) -> dict:
+def score_evidence(
+    evidence_dir: str | Path, truth_path: str | Path, mapping: str | Path | None = None
+) -> dict:
     evidence_dir = Path(evidence_dir)
     truth = yaml.safe_load(Path(truth_path).read_text())
     r8 = R8Mapping(mapping) if mapping else None
@@ -71,7 +75,7 @@ def score_evidence(evidence_dir: str | Path, truth_path: str | Path, mapping: st
     def translate(name: str) -> str | None:
         if not rename:
             return name
-        return rename.get(name)          # None: not in the mapping at all
+        return rename.get(name)  # None: not in the mapping at all
 
     results = []
     for exp in truth["expectations"]:
@@ -100,22 +104,27 @@ def score_evidence(evidence_dir: str | Path, truth_path: str | Path, mapping: st
         context = [c for c in exp.get("context", []) if translate(c) not in (None, "REMOVED")]
         context_hit = [c for c in context if translate(c) in classes]
 
-        relevant = {translate(c) for c in exp["required"] + exp.get("context", [])} - {None, "REMOVED"}
+        relevant = {translate(c) for c in exp["required"] + exp.get("context", [])} - {
+            None,
+            "REMOVED",
+        }
         scorable = len(hit) + len(missed)
-        results.append({
-            "name": exp["name"],
-            "uuids_with_bundle": sorted(u for u in exp["uuids"] if u in bundles),
-            "uuids_without_bundle": sorted(u for u in exp["uuids"] if u not in bundles),
-            "required_recall": len(hit) / scorable if scorable else None,
-            "context_recall": len(context_hit) / len(context) if context else None,
-            "precision": len(classes & relevant) / len(classes) if classes else None,
-            "bundle_classes": len(classes),
-            "chars": chars,
-            "found": hit,
-            "found_via_inlining": via_inline,
-            "missed": missed,
-            "inlined_or_removed": gone,
-        })
+        results.append(
+            {
+                "name": exp["name"],
+                "uuids_with_bundle": sorted(u for u in exp["uuids"] if u in bundles),
+                "uuids_without_bundle": sorted(u for u in exp["uuids"] if u not in bundles),
+                "required_recall": len(hit) / scorable if scorable else None,
+                "context_recall": len(context_hit) / len(context) if context else None,
+                "precision": len(classes & relevant) / len(classes) if classes else None,
+                "bundle_classes": len(classes),
+                "chars": chars,
+                "found": hit,
+                "found_via_inlining": via_inline,
+                "missed": missed,
+                "inlined_or_removed": gone,
+            }
+        )
 
     recalls = [r["required_recall"] for r in results if r["required_recall"] is not None]
     return {

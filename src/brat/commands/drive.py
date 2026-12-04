@@ -37,14 +37,13 @@ import asyncio
 import json
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any
 
 from bleak import BleakClient
 
 from ..core import ble
 from ..core.ble import GattResult
-from ..core.console import Console
 from ..core.consent import require_confirm
+from ..core.console import Console
 from ..core.findings import Confidence, Finding, Severity
 from ..core.profile import load_profile
 from ..core.protocol import Frame, ProtocolEngine, as_int, parse_hex
@@ -263,7 +262,7 @@ async def run_sequence(
                 client.start_notify(engine.notify_uuid, on_notify), timeout=op_timeout
             )
             listening = True
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             if not quiet:
                 console.warn(
                     f"subscribing to {engine.notify_uuid} stalled after {op_timeout:g}s "
@@ -324,11 +323,9 @@ async def run_sequence(
                 timeout=op_timeout,
             )
             step.write_result = GattResult.SUCCESS
-        except (TimeoutError, asyncio.TimeoutError):
+        except TimeoutError:
             step.write_result = GattResult.TIMEOUT
-            step.write_detail = (
-                f"no response within {op_timeout:g}s on a live connection"
-            )
+            step.write_detail = f"no response within {op_timeout:g}s on a live connection"
             if not quiet:
                 console.kv("stalled", step.write_detail, 6)
             continue
@@ -369,9 +366,7 @@ async def run_sequence(
 
     if listening:
         try:
-            await asyncio.wait_for(
-                client.stop_notify(engine.notify_uuid), timeout=op_timeout
-            )
+            await asyncio.wait_for(client.stop_notify(engine.notify_uuid), timeout=op_timeout)
         except Exception:  # noqa: BLE001, S110
             pass  # the link may already be gone; nothing here depends on it
 
@@ -398,9 +393,7 @@ async def execute(args, console: Console) -> Report:
     steps = parse_steps(args)
     quiet = args.output != "text"
 
-    listed = ", ".join(
-        f"0x{s.cmd:02X} ({engine.command_name(s.cmd)})" for s in steps
-    )
+    listed = ", ".join(f"0x{s.cmd:02X} ({engine.command_name(s.cmd)})" for s in steps)
     if not require_confirm(
         console,
         args.confirm,
@@ -463,8 +456,7 @@ async def execute(args, console: Console) -> Report:
 
     answered = [s for s in steps if s.answered]
     refused = [
-        s for s in steps
-        if s.write_result is not None and s.write_result.is_security_refusal
+        s for s in steps if s.write_result is not None and s.write_result.is_security_refusal
     ]
     stalled = [s for s in steps if _stalled(s.write_result)]
     dropped = [s for s in steps if s.write_result is GattResult.DISCONNECTED]
@@ -487,8 +479,15 @@ async def execute(args, console: Console) -> Report:
     }
 
     _add_findings(
-        report, args.address, engine, steps, changes, refused, stalled,
-        paired_before, listening,
+        report,
+        args.address,
+        engine,
+        steps,
+        changes,
+        refused,
+        stalled,
+        paired_before,
+        listening,
     )
 
     if args.session_log:
@@ -607,12 +606,9 @@ def _add_findings(
     # The strong result: the device's own read-back changed after a command we
     # sent. Nothing about this depends on knowing what the command means.
     for change in changes:
-        causes = ", ".join(
-            f"{c['cmd']} ({c['cmd_name']})" for c in change["caused_by"]
-        )
+        causes = ", ".join(f"{c['cmd']} ({c['cmd_name']})" for c in change["caused_by"])
         moved = ", ".join(
-            f"byte {b['offset']} {b['before']}->{b['after']}"
-            for b in change["changed_bytes"]
+            f"byte {b['offset']} {b['before']}->{b['after']}" for b in change["changed_bytes"]
         )
         report.findings.add(
             Finding(
@@ -743,9 +739,7 @@ def render(report: Report, console: Console) -> None:
         console.header("STATE CHANGE PROVEN")
         for change in data["state_changes"]:
             console.write()
-            causes = ", ".join(
-                f"{c['cmd']} ({c['cmd_name']})" for c in change["caused_by"]
-            )
+            causes = ", ".join(f"{c['cmd']} ({c['cmd_name']})" for c in change["caused_by"])
             console.kv("probe", f"{change['probe_cmd']} ({change['probe_cmd_name']})")
             console.kv("before", change["before"])
             console.kv("after", console.bold(change["after"]))

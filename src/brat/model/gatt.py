@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from enum import Flag, auto
-from typing import Annotated
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -43,7 +42,7 @@ class CharProps(Flag):
         return result
 
     @classmethod
-    def from_strings(cls, props: list[str]) -> "CharProps":
+    def from_strings(cls, props: list[str]) -> CharProps:
         """Create flags from list of property strings."""
         result = cls.NONE
         for prop in props:

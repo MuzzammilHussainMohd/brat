@@ -46,7 +46,7 @@ class DescriptorSpec:
     value: str | None = None
 
     @classmethod
-    def from_dict(cls, d: dict) -> "DescriptorSpec":
+    def from_dict(cls, d: dict) -> DescriptorSpec:
         return cls(
             uuid=norm_uuid(d["uuid"]),
             name=str(d.get("name", "")),
@@ -68,13 +68,13 @@ class CharacteristicSpec:
     name: str = ""
     properties: list[str] = field(default_factory=list)
     permissions: list[str] = field(default_factory=list)
-    value: str | None = None          # hex; captured or served
+    value: str | None = None  # hex; captured or served
     descriptors: list[DescriptorSpec] = field(default_factory=list)
     handle: int | None = None
     notes: str = ""
 
     @classmethod
-    def from_dict(cls, d: dict) -> "CharacteristicSpec":
+    def from_dict(cls, d: dict) -> CharacteristicSpec:
         if "uuid" not in d:
             raise ProfileError(f"characteristic missing uuid: {d!r}")
         return cls(
@@ -134,16 +134,14 @@ class ServiceSpec:
     handle: int | None = None
 
     @classmethod
-    def from_dict(cls, d: dict) -> "ServiceSpec":
+    def from_dict(cls, d: dict) -> ServiceSpec:
         if "uuid" not in d:
             raise ProfileError(f"service missing uuid: {d!r}")
         return cls(
             uuid=norm_uuid(d["uuid"]),
             name=str(d.get("name", "")),
             primary=bool(d.get("primary", True)),
-            characteristics=[
-                CharacteristicSpec.from_dict(c) for c in d.get("characteristics", [])
-            ],
+            characteristics=[CharacteristicSpec.from_dict(c) for c in d.get("characteristics", [])],
             handle=d.get("handle"),
         )
 
@@ -167,7 +165,7 @@ class ServiceSpec:
 class MatchSpec:
     """How to recognise this device during a scan."""
 
-    name: str | None = None            # glob, e.g. "Device-*"
+    name: str | None = None  # glob, e.g. "Device-*"
     name_regex: str | None = None
     address: str | None = None
     service_uuids: list[str] = field(default_factory=list)
@@ -180,7 +178,7 @@ class MatchSpec:
         self.service_uuids = [norm_uuid(u) for u in self.service_uuids]
 
     @classmethod
-    def from_dict(cls, d: dict) -> "MatchSpec":
+    def from_dict(cls, d: dict) -> MatchSpec:
         return cls(
             name=d.get("name"),
             name_regex=d.get("name_regex"),
@@ -273,7 +271,7 @@ class AdvertisingSpec:
         self.service_uuids = [norm_uuid(u) for u in self.service_uuids]
 
     @classmethod
-    def from_dict(cls, d: dict) -> "AdvertisingSpec":
+    def from_dict(cls, d: dict) -> AdvertisingSpec:
         return cls(
             local_name=d.get("local_name"),
             service_uuids=[norm_uuid(u) for u in d.get("service_uuids", [])],
@@ -310,12 +308,10 @@ class SecuritySpec:
     observed: dict[str, Any] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        self.sensitive_characteristics = [
-            norm_uuid(u) for u in self.sensitive_characteristics
-        ]
+        self.sensitive_characteristics = [norm_uuid(u) for u in self.sensitive_characteristics]
 
     @classmethod
-    def from_dict(cls, d: dict) -> "SecuritySpec":
+    def from_dict(cls, d: dict) -> SecuritySpec:
         return cls(
             expect_encryption=bool(d.get("expect_encryption", True)),
             expect_pairing=bool(d.get("expect_pairing", True)),
@@ -354,7 +350,7 @@ class Profile:
     vendor: str = ""
     model: str = ""
     notes: str = ""
-    source: str = ""                   # how this profile was produced
+    source: str = ""  # how this profile was produced
     match: MatchSpec = field(default_factory=MatchSpec)
     advertising: AdvertisingSpec = field(default_factory=AdvertisingSpec)
     services: list[ServiceSpec] = field(default_factory=list)
@@ -384,7 +380,7 @@ class Profile:
     # -- serialization ------------------------------------------------------
 
     @classmethod
-    def from_dict(cls, d: dict, path: Path | None = None) -> "Profile":
+    def from_dict(cls, d: dict, path: Path | None = None) -> Profile:
         version = d.get("brat_profile_version", PROFILE_VERSION)
         if int(version) > PROFILE_VERSION:
             raise ProfileError(
@@ -441,7 +437,7 @@ class Profile:
         return out
 
     @classmethod
-    def load(cls, path: str | Path) -> "Profile":
+    def load(cls, path: str | Path) -> Profile:
         p = Path(path)
         if not p.exists():
             raise ProfileError(f"profile not found: {p}")
@@ -456,9 +452,7 @@ class Profile:
     def save(self, path: str | Path, header: str | None = None) -> Path:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        body = yaml.safe_dump(
-            self.to_dict(), sort_keys=False, default_flow_style=False, width=100
-        )
+        body = yaml.safe_dump(self.to_dict(), sort_keys=False, default_flow_style=False, width=100)
         p.write_text((header or "") + body)
         self.path = p
         return p

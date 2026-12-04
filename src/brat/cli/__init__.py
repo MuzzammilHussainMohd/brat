@@ -3,7 +3,9 @@
 Provides the Typer-based command-line interface.
 """
 
-from .app import app, cli, get_state, handle_error, require_notice_accepted, State
+# LEGACY: removed in M2 - re-export old CLI entry points for test compatibility
+from .._legacy_cli import build_parser, main
+from .app import State, app, cli, get_state, handle_error, require_notice_accepted
 from .banner import banner_text, bratty, quip
 from .output import Output, OutputFormat
 
@@ -22,4 +24,7 @@ __all__ = [
     "banner_text",
     "bratty",
     "quip",
+    # LEGACY: removed in M2
+    "build_parser",
+    "main",
 ]

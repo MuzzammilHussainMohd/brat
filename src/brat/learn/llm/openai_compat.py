@@ -86,12 +86,12 @@ class OpenAICompatibleBackend:
             except urllib.error.HTTPError as exc:
                 detail = exc.read()[:500].decode(errors="replace")
                 if exc.code in _RETRYABLE and attempt < 2:
-                    time.sleep(2 ** attempt)
+                    time.sleep(2**attempt)
                     continue
                 raise LLMError(f"{self.url} returned HTTP {exc.code}: {detail}") from None
             except urllib.error.URLError as exc:
                 if attempt < 2:
-                    time.sleep(2 ** attempt)
+                    time.sleep(2**attempt)
                     continue
                 raise LLMError(f"could not reach {self.url}: {exc.reason}") from None
         raise LLMError(f"{self.url}: retries exhausted")

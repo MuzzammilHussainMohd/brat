@@ -10,12 +10,13 @@ using a virtual controller. This enables:
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, Any, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING, Any
 
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability, Connection
+from .base import Capability
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -49,7 +50,7 @@ class VirtualBackend:
     def name(self) -> str:
         return "virtual"
 
-    async def open(self, adapter: "AdapterInfo | None" = None) -> None:
+    async def open(self, adapter: AdapterInfo | None = None) -> None:
         try:
             from bumble.controller import Controller
             from bumble.device import Device
@@ -58,8 +59,7 @@ class VirtualBackend:
             from bumble.transport import AsyncPipeSink, AsyncPipeSource
         except ImportError as e:
             raise ImportError(
-                "Bumble is required for the virtual backend. "
-                "Install with: pip install bumble"
+                "Bumble is required for the virtual backend. Install with: pip install bumble"
             ) from e
 
         self._link = LocalLink()
@@ -129,8 +129,6 @@ class VirtualBackend:
             return
 
         try:
-            from bumble.hci import HCI_LE_Set_Scan_Enable_Command
-
             await self._device.start_scanning()
 
             end_time = asyncio.get_event_loop().time() + timeout
@@ -145,7 +143,7 @@ class VirtualBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> "VirtualConnection":
+    ) -> VirtualConnection:
         if self._device is None:
             raise RuntimeError("Backend not opened")
 
@@ -155,8 +153,8 @@ class VirtualBackend:
                 timeout=timeout,
             )
             return VirtualConnection(connection)
-        except asyncio.TimeoutError:
-            raise TimeoutError(f"Connection to {address} timed out")
+        except TimeoutError as err:
+            raise TimeoutError(f"Connection to {address} timed out") from err
 
 
 class VirtualConnection:
@@ -284,7 +282,7 @@ class VirtualConnection:
                             try:
                                 value = await asyncio.wait_for(queue.get(), timeout=1.0)
                                 yield value
-                            except asyncio.TimeoutError:
+                            except TimeoutError:
                                 continue
                     finally:
                         await self._peer.unsubscribe(c, handler)

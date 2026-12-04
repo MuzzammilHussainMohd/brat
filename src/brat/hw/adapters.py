@@ -17,7 +17,7 @@ import re
 from pathlib import Path
 from typing import Literal
 
-from ..model.adapter import AdapterInfo, AdapterRole
+from ..model.adapter import AdapterInfo
 from ..model.address import AddressType, BdAddr
 
 

@@ -19,17 +19,17 @@ import asyncio
 import re
 import time
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import Any, Callable
+from typing import Any
 
 from .console import Console, hexstr
-from .profile import CharacteristicSpec, Profile
+from .profile import CharacteristicSpec, Profile, ServiceSpec
 from .protocol import Frame, ProtocolEngine, ProtocolError
-from .uuids import is_sig
+from .uuids import is_sig, short_form
 from .uuids import label as uuid_label
 from .uuids import normalize as norm_uuid
-from .uuids import short_form
 
 
 class PeripheralError(RuntimeError):
@@ -90,9 +90,7 @@ _UNSERVABLE_PROPERTIES: dict[str, str] = {
         "Characteristic Extended Properties descriptor (0x2900) instead"
     ),
 }
-_UNSERVABLE_PROPERTIES["extended_properties"] = _UNSERVABLE_PROPERTIES[
-    "extended-properties"
-]
+_UNSERVABLE_PROPERTIES["extended_properties"] = _UNSERVABLE_PROPERTIES["extended-properties"]
 
 
 def build_properties(properties: list[str], props_enum) -> Any:
@@ -155,7 +153,7 @@ def build_permissions(char: CharacteristicSpec, perms_enum) -> Any:
 @dataclass
 class LogEntry:
     timestamp: str
-    direction: str          # "rx" (central -> us) or "tx" (us -> central)
+    direction: str  # "rx" (central -> us) or "tx" (us -> central)
     uuid: str
     data: bytes
     decoded: str = ""
@@ -268,9 +266,7 @@ class RoguePeripheral:
         # that points nowhere near the profile. Kept identical to the chain in
         # commands/impersonate.py so the printed banner cannot disagree with
         # what is actually broadcast.
-        self.advertised_name = (
-            name_override or profile.advertising.local_name or profile.name
-        )
+        self.advertised_name = name_override or profile.advertising.local_name or profile.name
         self._check_advertised_name()
 
         self.log = SessionLog()
@@ -329,7 +325,7 @@ class RoguePeripheral:
                 f"advertised name {name!r} contains no [A-Za-z0-9_] characters.\n"
                 "  bless builds its D-Bus object path from the name "
                 '(base_path = "/org/bluez/" + the name with everything else\n'
-                '  stripped), so this produces the invalid path '
+                "  stripped), so this produces the invalid path "
                 '"/org/bluez//advertisement1" and an unattributable\n'
                 "  registration failure. Set advertising.local_name in the profile, "
                 "or pass --name."
@@ -361,7 +357,7 @@ class RoguePeripheral:
 
     # -- build --------------------------------------------------------------
 
-    def _force_primary(self, service: "ServiceSpec") -> None:
+    def _force_primary(self, service: ServiceSpec) -> None:
         """Mark a just-added service primary when the profile says it is.
 
         bless decides this for us and gets it wrong for any device with more
@@ -500,9 +496,7 @@ class RoguePeripheral:
                         # endpoint. Serve those explicitly.
                         continue
                     try:
-                        desc_value = (
-                            bytes.fromhex(desc.value) if desc.value else None
-                        )
+                        desc_value = bytes.fromhex(desc.value) if desc.value else None
                         await self._server.add_new_descriptor(
                             service.uuid,
                             char.uuid,
@@ -535,9 +529,7 @@ class RoguePeripheral:
             if value:
                 self.console.write(f"         {hexstr(bytes(value))}")
         self.log.add(
-            LogEntry(
-                _ts(), "tx", uuid, bytes(value), label="read-response", origin="read-reply"
-            )
+            LogEntry(_ts(), "tx", uuid, bytes(value), label="read-response", origin="read-reply")
         )
         return value
 
@@ -548,9 +540,7 @@ class RoguePeripheral:
 
         frame, decoded = self._decode(data)
         frame_ok = frame is not None and getattr(frame, "checksum_ok", True)
-        entry = self.log.add(
-            LogEntry(_ts(), "rx", uuid, data, decoded=decoded, frame_ok=frame_ok)
-        )
+        entry = self.log.add(LogEntry(_ts(), "rx", uuid, data, decoded=decoded, frame_ok=frame_ok))
 
         if not self.quiet:
             self.console.write()
@@ -658,9 +648,7 @@ class RoguePeripheral:
             if address:
                 self.console.ok(f"Central connected: {address} (at {now})")
             else:
-                self.console.ok(
-                    f"Central connected (inferred from first GATT operation at {now})"
-                )
+                self.console.ok(f"Central connected (inferred from first GATT operation at {now})")
 
     def _mark_disconnected(self, address: str | None = None) -> None:
         if not self.connected:
@@ -750,12 +738,8 @@ class RoguePeripheral:
             return
 
         try:
-            bus = await asyncio.wait_for(
-                MessageBus(bus_type=BusType.SYSTEM).connect(), timeout=5.0
-            )
-            intro = await asyncio.wait_for(
-                bus.introspect("org.bluez", "/"), timeout=5.0
-            )
+            bus = await asyncio.wait_for(MessageBus(bus_type=BusType.SYSTEM).connect(), timeout=5.0)
+            intro = await asyncio.wait_for(bus.introspect("org.bluez", "/"), timeout=5.0)
             obj = bus.get_proxy_object("org.bluez", "/", intro)
             manager = obj.get_interface("org.freedesktop.DBus.ObjectManager")
         except Exception as exc:  # noqa: BLE001
@@ -774,9 +758,7 @@ class RoguePeripheral:
         while True:
             try:
                 await asyncio.sleep(interval)
-                managed = await asyncio.wait_for(
-                    manager.call_get_managed_objects(), timeout=5.0
-                )
+                managed = await asyncio.wait_for(manager.call_get_managed_objects(), timeout=5.0)
             except asyncio.CancelledError:
                 raise
             except Exception:  # noqa: BLE001 - a transient D-Bus error must not kill the watch
@@ -889,9 +871,7 @@ class RoguePeripheral:
         subscribed = self._subscribed()
         delivered = None if subscribed is None else (target in subscribed)
 
-        self.log.add(
-            LogEntry(_ts(), "tx", target, data, label=label, delivered=delivered)
-        )
+        self.log.add(LogEntry(_ts(), "tx", target, data, label=label, delivered=delivered))
         if delivered is False:
             # update_value() returns True whether or not anyone is listening,
             # so without saying this the log looks like the client was
@@ -989,11 +969,11 @@ class RoguePeripheral:
         by_width: dict[int, list[str]] = {}
         for uuid in self._advertised_uuids():
             if short_form(uuid):
-                width = 2       # 16-bit SIG UUID
+                width = 2  # 16-bit SIG UUID
             elif is_sig(uuid):
-                width = 4       # 32-bit SIG UUID (base suffix, nonzero high half)
+                width = 4  # 32-bit SIG UUID (base suffix, nonzero high half)
             else:
-                width = 16      # vendor 128-bit
+                width = 16  # vendor 128-bit
             by_width.setdefault(width, []).append(uuid)
 
         budget = 31 - 3  # BlueZ reserves the flags AD structure
@@ -1146,9 +1126,7 @@ class RoguePeripheral:
         async def start_advertising(adapter):
             await app.set_name(adapter, app.app_name)
 
-            advertisement = BlueZLEAdvertisement(
-                Type.PERIPHERAL, len(app.advertisements) + 1, app
-            )
+            advertisement = BlueZLEAdvertisement(Type.PERIPHERAL, len(app.advertisements) + 1, app)
             app.advertisements.append(advertisement)
             advertisement._service_uuids = list(fitted)
             if mfg:
@@ -1180,9 +1158,7 @@ class RoguePeripheral:
             recovered, detail = self._recover_adapter()
             if not recovered:
                 raise PeripheralError(self._explain_start_failure(exc, detail)) from exc
-            self.console.warn(
-                f"advertising registration failed; {detail} and retrying"
-            )
+            self.console.warn(f"advertising registration failed; {detail} and retrying")
             # bless exports the GATT application on the bus and registers it
             # *before* it registers the advertisement, so a failure at the
             # advertising step leaves those two behind. Retrying without

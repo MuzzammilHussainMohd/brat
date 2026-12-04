@@ -31,9 +31,7 @@ class AdapterInfo(BaseModel):
     index: Annotated[str, Field(description="HCI index, e.g. 'hci0' - informational only")]
     stable_id: Annotated[
         str,
-        Field(
-            description="Stable identifier: usb:<VID>:<PID>:<serial> or usb-path:<sysfs path>"
-        ),
+        Field(description="Stable identifier: usb:<VID>:<PID>:<serial> or usb-path:<sysfs path>"),
     ]
     address: BdAddr | None = None
     address_problem: Annotated[

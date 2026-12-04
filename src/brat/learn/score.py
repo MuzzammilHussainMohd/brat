@@ -63,7 +63,9 @@ def _spans(engine: ProtocolEngine, frame: Frame) -> list[tuple[str, int, int, st
     return out
 
 
-def _role_spans(engine: ProtocolEngine, spans: list[tuple[str, int, int, str]]) -> dict[str, tuple[int, int] | None]:
+def _role_spans(
+    engine: ProtocolEngine, spans: list[tuple[str, int, int, str]]
+) -> dict[str, tuple[int, int] | None]:
     by_name = {name: (start, end) for name, start, end, _ in spans}
     length = next((f.name for f in engine.codec.fields if f.length_of), None)
     crc = next((f.name for f in engine.codec.fields if f.type == "crc"), None)
@@ -133,14 +135,19 @@ def _score_frames(inferred: ProtocolEngine, truth: ProtocolEngine, frames: list[
 
     one_byte = truth.checksum.nbytes == 1
     return {
-        "frames": {"total": len(frames), "decoded": decoded, "checksum_ok": checksum_ok,
-                   "decode_rate": decoded / len(frames) if frames else None},
+        "frames": {
+            "total": len(frames),
+            "decoded": decoded,
+            "checksum_ok": checksum_ok,
+            "decode_rate": decoded / len(frames) if frames else None,
+        },
         "boundaries": prf(tp, fp, fn),
         "header_types": _ratio(header_hit, header_total),
         "roles": {role: (all(hits) if hits else None) for role, hits in roles.items()},
         "checksum": {
             "algorithm": _checksum_params(inferred) == _checksum_params(truth),
-            "byte_order": one_byte or inferred.checksum.byte_order[0] == truth.checksum.byte_order[0],
+            "byte_order": one_byte
+            or inferred.checksum.byte_order[0] == truth.checksum.byte_order[0],
             "coverage": all(coverage_ok) if coverage_ok else None,
         },
     }
@@ -209,7 +216,9 @@ def _score_payloads(inferred: Semantics | None, truth: Semantics) -> dict:
 
     shared = set(inferred_messages) & set(truth_messages)
     return {
-        "messages": prf(len(shared), len(set(inferred_messages) - shared), len(set(truth_messages) - shared)),
+        "messages": prf(
+            len(shared), len(set(inferred_messages) - shared), len(set(truth_messages) - shared)
+        ),
         "boundaries": prf(tp, fp, fn),
         "types": _ratio(*types),
         "endianness": _ratio(*endian),
@@ -241,7 +250,9 @@ def _score_state_machine(inferred: Semantics | None, truth: Semantics) -> dict |
     t_gates = gates(t_sm, truth)
     i_gates = gates(i_sm, inferred) if i_sm else set()
     return {
-        "gating_commands": prf(len(t_gates & i_gates), len(i_gates - t_gates), len(t_gates - i_gates)),
+        "gating_commands": prf(
+            len(t_gates & i_gates), len(i_gates - t_gates), len(t_gates - i_gates)
+        ),
         "states": {"truth": len(t_sm.states), "inferred": len(i_sm.states) if i_sm else 0},
     }
 
@@ -282,7 +293,9 @@ def score(inferred: Profile, truth: Profile, frames: list[bytes] | None = None) 
         result["frame"] = None
         result["commands"] = prf(0, 0, len(_commands(truth.protocol, truth_semantics)))
         result["payload"] = _score_payloads(None, truth_semantics) if truth_semantics else None
-        result["state_machine"] = _score_state_machine(None, truth_semantics) if truth_semantics else None
+        result["state_machine"] = (
+            _score_state_machine(None, truth_semantics) if truth_semantics else None
+        )
         return result
 
     inferred_semantics = parse_semantics(inferred.protocol_config)
@@ -290,8 +303,12 @@ def score(inferred: Profile, truth: Profile, frames: list[bytes] | None = None) 
     i_cmds = _commands(inferred.protocol, inferred_semantics)
     result["frame"] = _score_frames(inferred.protocol, truth.protocol, frames)
     result["commands"] = prf(len(t_cmds & i_cmds), len(i_cmds - t_cmds), len(t_cmds - i_cmds))
-    result["payload"] = _score_payloads(inferred_semantics, truth_semantics) if truth_semantics else None
-    result["state_machine"] = _score_state_machine(inferred_semantics, truth_semantics) if truth_semantics else None
+    result["payload"] = (
+        _score_payloads(inferred_semantics, truth_semantics) if truth_semantics else None
+    )
+    result["state_machine"] = (
+        _score_state_machine(inferred_semantics, truth_semantics) if truth_semantics else None
+    )
     return result
 
 

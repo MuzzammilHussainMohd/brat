@@ -80,7 +80,7 @@ class BratConfig:
     _sources: dict[str, str] = field(default_factory=dict, repr=False)
 
     @classmethod
-    def load(cls, path: Path | None = None) -> "BratConfig":
+    def load(cls, path: Path | None = None) -> BratConfig:
         """Load configuration from file, with environment variable overrides."""
         config = cls()
         config_path = path or _default_config_path()
@@ -101,7 +101,7 @@ class BratConfig:
         return config
 
     @classmethod
-    def _from_dict(cls, data: dict[str, Any]) -> "BratConfig":
+    def _from_dict(cls, data: dict[str, Any]) -> BratConfig:
         """Create config from a parsed TOML dict."""
         config = cls()
 

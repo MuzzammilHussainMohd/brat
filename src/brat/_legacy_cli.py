@@ -7,8 +7,8 @@ import asyncio
 import sys
 
 from . import __version__
-from .core.console import Console
 from .core.consent import first_run_gate
+from .core.console import Console
 from .core.findings import Severity
 from .core.profile import ProfileError
 from .core.protocol import ProtocolError
@@ -48,9 +48,7 @@ def build_parser() -> argparse.ArgumentParser:
         help="output format (default: text)",
     )
     common.add_argument("--adapter", help="HCI adapter to use, e.g. hci0")
-    common.add_argument(
-        "--no-color", action="store_true", help="disable ANSI colour output"
-    )
+    common.add_argument("--no-color", action="store_true", help="disable ANSI colour output")
     common.add_argument(
         "--yes", action="store_true", help="accept the first-run terms non-interactively"
     )
@@ -58,8 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
         "--fail-at",
         choices=[s.name.lower() for s in Severity],
         default="high",
-        help="exit non-zero if a finding at or above this severity is reported "
-        "(default: high)",
+        help="exit non-zero if a finding at or above this severity is reported (default: high)",
     )
 
     sub = parser.add_subparsers(dest="command", metavar="<command>")
@@ -79,15 +76,11 @@ def build_parser() -> argparse.ArgumentParser:
         help="passive discovery with profile fingerprinting",
         description="Listen for advertisements and match them against known profiles.",
     )
-    p_scan.add_argument(
-        "-t", "--timeout", type=float, default=8.0, help="scan duration in seconds"
-    )
+    p_scan.add_argument("-t", "--timeout", type=float, default=8.0, help="scan duration in seconds")
     p_scan.add_argument("--name", help="only show devices whose name contains this")
     p_scan.add_argument("--address", help="only show this address")
     p_scan.add_argument("--min-rssi", type=int, help="ignore devices weaker than this")
-    p_scan.add_argument(
-        "--no-profiles", action="store_true", help="skip profile fingerprinting"
-    )
+    p_scan.add_argument("--no-profiles", action="store_true", help="skip profile fingerprinting")
 
     # -- enum ---------------------------------------------------------------
     p_enum = sub.add_parser(
@@ -97,9 +90,7 @@ def build_parser() -> argparse.ArgumentParser:
         description="Walk every service, characteristic, and descriptor on a device.",
     )
     p_enum.add_argument("-a", "--address", required=True, help="target MAC address")
-    p_enum.add_argument(
-        "-t", "--timeout", type=float, default=20.0, help="connection timeout"
-    )
+    p_enum.add_argument("-t", "--timeout", type=float, default=20.0, help="connection timeout")
     p_enum.add_argument(
         "--read-values",
         action="store_true",
@@ -115,9 +106,7 @@ def build_parser() -> argparse.ArgumentParser:
         "peer do. Generic: works on any device.",
     )
     p_post.add_argument("-a", "--address", required=True, help="target MAC address")
-    p_post.add_argument(
-        "-t", "--timeout", type=float, default=20.0, help="connection timeout"
-    )
+    p_post.add_argument("-t", "--timeout", type=float, default=20.0, help="connection timeout")
     p_post.add_argument(
         "-p", "--profile", help="profile to check expectations against (auto-detected if omitted)"
     )
@@ -152,9 +141,7 @@ def build_parser() -> argparse.ArgumentParser:
         "profile that `brat impersonate` can serve.",
     )
     p_clone.add_argument("-a", "--address", required=True, help="device to clone")
-    p_clone.add_argument(
-        "-t", "--timeout", type=float, default=20.0, help="connection timeout"
-    )
+    p_clone.add_argument("-t", "--timeout", type=float, default=20.0, help="connection timeout")
     p_clone.add_argument(
         "-f", "--output-file", help="where to write the profile (default: profiles/<slug>.yaml)"
     )
@@ -188,9 +175,7 @@ def build_parser() -> argparse.ArgumentParser:
     )
     p_imp.add_argument("-p", "--profile", required=True, help="profile to serve")
     p_imp.add_argument("--name", help="override the advertised name")
-    p_imp.add_argument(
-        "--duration", type=float, help="stop automatically after this many seconds"
-    )
+    p_imp.add_argument("--duration", type=float, help="stop automatically after this many seconds")
     p_imp.add_argument(
         "--payload",
         action="append",
@@ -236,12 +221,8 @@ def build_parser() -> argparse.ArgumentParser:
     p_inj.add_argument("--direction", help="value for the frame's direction field, if it has one")
     p_inj.add_argument("--delay", type=float, default=0.2, help="delay before injecting")
     p_inj.add_argument("--repeat", type=int, default=1, help="send the payload this many times")
-    p_inj.add_argument(
-        "--interval", type=float, default=1.0, help="delay between repeats"
-    )
-    p_inj.add_argument(
-        "--duration", type=float, help="stop automatically after this many seconds"
-    )
+    p_inj.add_argument("--interval", type=float, default=1.0, help="delay between repeats")
+    p_inj.add_argument("--duration", type=float, help="stop automatically after this many seconds")
     p_inj.add_argument(
         "--payload",
         action="append",
@@ -277,18 +258,14 @@ def build_parser() -> argparse.ArgumentParser:
         metavar="CMD[:PAYLOAD]",
         help="add a command to the sequence, in order (repeatable), e.g. --send 20:00",
     )
-    p_drv.add_argument(
-        "-t", "--timeout", type=float, default=20.0, help="connection timeout"
-    )
+    p_drv.add_argument("-t", "--timeout", type=float, default=20.0, help="connection timeout")
     p_drv.add_argument(
         "--wait",
         type=float,
         default=2.0,
         help="seconds to collect replies after each command (default: 2)",
     )
-    p_drv.add_argument(
-        "--gap", type=float, default=0.0, help="pause between commands (default: 0)"
-    )
+    p_drv.add_argument("--gap", type=float, default=0.0, help="pause between commands (default: 0)")
     p_drv.add_argument(
         "--op-timeout",
         type=float,
@@ -334,9 +311,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_infer.add_argument(
         "-s", "--session-log", required=True, help="session log written by impersonate"
     )
-    p_infer.add_argument(
-        "--name", default="inferred", help="name for the generated protocol block"
-    )
+    p_infer.add_argument("--name", default="inferred", help="name for the generated protocol block")
     p_infer.add_argument(
         "--min-frames",
         type=int,
@@ -357,9 +332,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_dec.add_argument("-p", "--profile", required=True, help="profile slug or path")
     p_dec.add_argument("-s", "--session-log", help="session log to decode in full")
     p_dec.add_argument("hex", nargs="*", help="frame bytes as hex, if not using a log")
-    p_dec.add_argument(
-        "--include-tx", action="store_true", help="also decode frames we sent"
-    )
+    p_dec.add_argument("--include-tx", action="store_true", help="also decode frames we sent")
 
     p_syn = proto_sub.add_parser(
         "synth",
@@ -369,15 +342,24 @@ def build_parser() -> argparse.ArgumentParser:
         "would plausibly exchange, optionally re-encoded as a variant (other checksum, "
         "byte order, framing). The answer key goes to a separate labels file.",
     )
-    p_syn.add_argument("-p", "--profile", required=True, help="ground-truth profile (needs protocol.messages)")
     p_syn.add_argument(
-        "--variant", action="append", default=[], metavar="NAME",
+        "-p", "--profile", required=True, help="ground-truth profile (needs protocol.messages)"
+    )
+    p_syn.add_argument(
+        "--variant",
+        action="append",
+        default=[],
+        metavar="NAME",
         help="re-encode the protocol (repeatable); `--variant list` shows them",
     )
     p_syn.add_argument("--sessions", type=int, default=3, help="client sessions (default: 3)")
-    p_syn.add_argument("--steps", type=int, default=12, help="random commands per session (default: 12)")
+    p_syn.add_argument(
+        "--steps", type=int, default=12, help="random commands per session (default: 12)"
+    )
     p_syn.add_argument("--seed", type=int, default=0, help="random seed (default: 0)")
-    p_syn.add_argument("-d", "--out-dir", help="directory to write the capture into (required unless listing)")
+    p_syn.add_argument(
+        "-d", "--out-dir", help="directory to write the capture into (required unless listing)"
+    )
 
     # -- score --------------------------------------------------------------
     p_score = sub.add_parser(
@@ -406,10 +388,14 @@ def build_parser() -> argparse.ArgumentParser:
         "evidence", parents=[common], help="extract per-characteristic evidence bundles from an APK"
     )
     p_ev.add_argument("apk", help="companion app APK")
-    p_ev.add_argument("-d", "--out-dir", required=True, help="directory to write bundles and reports to")
+    p_ev.add_argument(
+        "-d", "--out-dir", required=True, help="directory to write bundles and reports to"
+    )
     p_ev.add_argument("--jadx", help="path to the jadx launcher (default: $BRAT_JADX, then PATH)")
     p_ev.add_argument(
-        "--cache", default="~/.cache/brat/jadx", help="where decompiled output is cached (default: %(default)s)"
+        "--cache",
+        default="~/.cache/brat/jadx",
+        help="where decompiled output is cached (default: %(default)s)",
     )
     p_ev.add_argument(
         "--max-chars", type=int, default=40_000, help="size cap per bundle (default: %(default)s)"
@@ -427,21 +413,41 @@ def build_parser() -> argparse.ArgumentParser:
         "run", parents=[common], help="infer and verify a protocol from evidence and traffic"
     )
     p_run.add_argument("--slug", required=True, help="name for the learned profile")
-    p_run.add_argument("-d", "--out-dir", default="runs", help="where run folders go (default: %(default)s)")
+    p_run.add_argument(
+        "-d", "--out-dir", default="runs", help="where run folders go (default: %(default)s)"
+    )
     p_run.add_argument("--evidence", help="directory written by `brat learn evidence`")
     p_run.add_argument("--trace", help="captured traffic: BRAT trace, session log, or drive log")
-    p_run.add_argument("--profile", help="cloned profile supplying GATT, match and advertising blocks")
+    p_run.add_argument(
+        "--profile", help="cloned profile supplying GATT, match and advertising blocks"
+    )
     p_run.add_argument("--llm", help="model config YAML (provider, model, ...)")
-    p_run.add_argument("--exchange", help="answer prompts through files in this directory instead of an API")
-    p_run.add_argument("--model", help="label recorded for --exchange answers (default: file-exchange)")
+    p_run.add_argument(
+        "--exchange", help="answer prompts through files in this directory instead of an API"
+    )
+    p_run.add_argument(
+        "--model", help="label recorded for --exchange answers (default: file-exchange)"
+    )
     p_run.add_argument("--truth", help="ground-truth profile to score the result against")
-    p_run.add_argument("--max-iterations", type=int, default=3, help="attempts per task (default: %(default)s)")
-    p_run.add_argument("--run-index", type=int, default=0, help="repeat number; part of the cache key")
-    p_run.add_argument("--cache", default="~/.cache/brat/llm", help="response cache (default: %(default)s)")
+    p_run.add_argument(
+        "--max-iterations", type=int, default=3, help="attempts per task (default: %(default)s)"
+    )
+    p_run.add_argument(
+        "--run-index", type=int, default=0, help="repeat number; part of the cache key"
+    )
+    p_run.add_argument(
+        "--cache", default="~/.cache/brat/llm", help="response cache (default: %(default)s)"
+    )
     p_run.add_argument("--no-cache", action="store_true", help="always call the model")
-    p_run.add_argument("--no-static", action="store_true", help="ablation: ignore app-code evidence")
-    p_run.add_argument("--no-traffic", action="store_true", help="ablation: ignore captured traffic")
-    p_run.add_argument("--no-verify", action="store_true", help="ablation: accept the first answer unchecked")
+    p_run.add_argument(
+        "--no-static", action="store_true", help="ablation: ignore app-code evidence"
+    )
+    p_run.add_argument(
+        "--no-traffic", action="store_true", help="ablation: ignore captured traffic"
+    )
+    p_run.add_argument(
+        "--no-verify", action="store_true", help="ablation: accept the first answer unchecked"
+    )
 
     return parser
 

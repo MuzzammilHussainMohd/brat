@@ -7,13 +7,14 @@ Provides global flags and middleware for all commands.
 from __future__ import annotations
 
 import sys
+from datetime import UTC
 from pathlib import Path
-from typing import Annotated, Any, Optional
+from typing import Annotated
 
 import typer
 from rich.console import Console
 
-from ..core import BratConfig, BratError, ExitCode, create_context
+from ..core import BratConfig, BratError, create_context
 from ..core.safety import RESPONSIBLE_USE_NOTICE, accept_first_use_notice, check_first_use_notice
 from .banner import banner_text
 from .output import Output, OutputFormat
@@ -24,6 +25,7 @@ app = typer.Typer(
     no_args_is_help=True,
     pretty_exceptions_enable=False,
 )
+
 
 # Global state passed to commands via context
 class State:
@@ -78,7 +80,7 @@ def main(
         ),
     ] = False,
     format: Annotated[
-        Optional[str],
+        str | None,
         typer.Option(
             "--format",
             "-f",
@@ -110,7 +112,7 @@ def main(
         ),
     ] = False,
     adapter: Annotated[
-        Optional[str],
+        str | None,
         typer.Option(
             "--adapter",
             "-a",
@@ -126,7 +128,7 @@ def main(
         ),
     ] = "bluez",
     replay: Annotated[
-        Optional[Path],
+        Path | None,
         typer.Option(
             "--replay",
             help="Replay session file (sets backend to replay)",
@@ -148,7 +150,7 @@ def main(
         ),
     ] = False,
     config_file: Annotated[
-        Optional[Path],
+        Path | None,
         typer.Option(
             "--config",
             "-c",
@@ -198,7 +200,7 @@ def get_state() -> State:
 def handle_error(err: BratError) -> None:
     """Handle a BratError and exit with appropriate code."""
     state.output.error(err.message, err.hint)
-    sys.exit(err.exit_code.value)
+    sys.exit(err.exit_code)
 
 
 def require_notice_accepted() -> None:
@@ -223,14 +225,15 @@ def _build_cli_commands() -> None:
     This is the bridge between the command layer (no typer imports)
     and the CLI layer (typer-based).
     """
-    from ..commands.base import list_commands, run_async
-    from ..core import create_context
+    from datetime import datetime
+
+    from ..commands.base import run_async
     from ..model.envelope import Envelope, Status, ToolInfo
-    from datetime import datetime, timezone
 
     def _get_version() -> str:
         try:
             from .. import __version__
+
             return __version__
         except ImportError:
             return "0.0.0"
@@ -243,7 +246,7 @@ def _build_cli_commands() -> None:
     @adapter_app.command("list")
     def adapter_list_cli() -> None:
         """List available BLE adapters."""
-        from ..commands.adapter import AdapterListCommand, AdapterListResult
+        from ..commands.adapter import AdapterListCommand
         from ..commands.base import EmptyRequest
 
         cmd = AdapterListCommand()
@@ -257,9 +260,9 @@ def _build_cli_commands() -> None:
                 allow_modify=state.allow_modify,
                 store=False,
             )
-            started = datetime.now(timezone.utc)
+            started = datetime.now(UTC)
             outcome = run_async(cmd.run(EmptyRequest(), ctx))
-            finished = datetime.now(timezone.utc)
+            finished = datetime.now(UTC)
 
         envelope = Envelope(
             tool=ToolInfo(name="brat", version=_get_version()),
@@ -283,6 +286,7 @@ def _build_cli_commands() -> None:
             return
 
         from rich.table import Table
+
         table = Table(title="BLE Adapters")
         table.add_column("Index", style="cyan")
         table.add_column("Address")
@@ -321,9 +325,7 @@ def _build_cli_commands() -> None:
                 allow_modify=state.allow_modify,
                 store=False,
             )
-            started = datetime.now(timezone.utc)
             outcome = run_async(cmd.run(AdapterShowRequest(adapter_id=adapter_id), ctx))
-            finished = datetime.now(timezone.utc)
 
         if outcome.status == "error":
             state.output.error(f"Adapter not found: {adapter_id}")
@@ -339,6 +341,7 @@ def _build_cli_commands() -> None:
             return
 
         from rich.table import Table
+
         adapter = result.adapter
         table = Table(title=f"Adapter: {adapter.get('index', '?')}")
         table.add_column("Property", style="cyan")

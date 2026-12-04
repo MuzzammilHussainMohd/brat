@@ -11,14 +11,14 @@ Every command receives a RunContext that provides:
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, Callable, Protocol
+from typing import TYPE_CHECKING, Any, Protocol
 
 from .config import BratConfig
-from .errors import ADAPTER_NOT_FOUND, AdapterError
+from .errors import ADAPTER_NOT_FOUND
 from .evidence import EvidenceStore, generate_run_id
-from .safety import ActionLevel, AuditLog, SafetyGate, Scope
+from .safety import ActionLevel, AuditLog, SafetyGate
 
 if TYPE_CHECKING:
     from ..backends.base import RadioBackend
@@ -35,7 +35,7 @@ class SystemClock:
     """Real system clock."""
 
     def now(self) -> datetime:
-        return datetime.now(timezone.utc)
+        return datetime.now(UTC)
 
 
 class BackendFactory(Protocol):
@@ -44,9 +44,9 @@ class BackendFactory(Protocol):
     def create(
         self,
         backend_type: str,
-        adapter: "AdapterInfo | None" = None,
+        adapter: AdapterInfo | None = None,
         replay_path: Path | None = None,
-    ) -> "RadioBackend": ...
+    ) -> RadioBackend: ...
 
 
 class RunContext:
@@ -94,8 +94,8 @@ class RunContext:
         self._audit = audit or AuditLog()
 
         # Cached backend and adapter
-        self._backend: "RadioBackend | None" = None
-        self._adapter: "AdapterInfo | None" = None
+        self._backend: RadioBackend | None = None
+        self._adapter: AdapterInfo | None = None
 
     @property
     def config(self) -> BratConfig:
@@ -163,7 +163,7 @@ class RunContext:
             details=details,
         )
 
-    async def get_backend(self) -> "RadioBackend":
+    async def get_backend(self) -> RadioBackend:
         """Get or create the radio backend for this run.
 
         The backend is cached - subsequent calls return the same instance.
@@ -173,7 +173,6 @@ class RunContext:
 
         if self._backend_factory is None:
             # Lazy import to avoid loading bleak/bumble at startup
-            from ..backends import create_backend
 
             self._backend_factory = _DefaultBackendFactory()
 
@@ -188,7 +187,7 @@ class RunContext:
         await self._backend.open(adapter)
         return self._backend
 
-    async def _resolve_adapter(self) -> "AdapterInfo":
+    async def _resolve_adapter(self) -> AdapterInfo:
         """Resolve the adapter from the specified ID."""
         from ..hw.adapters import discover_adapters
 
@@ -220,6 +219,7 @@ class RunContext:
         # No adapter specified - use first available
         if not adapters:
             from .errors import NO_ADAPTER
+
             raise NO_ADAPTER
 
         self._adapter = adapters[0]
@@ -238,9 +238,9 @@ class _DefaultBackendFactory:
     def create(
         self,
         backend_type: str,
-        adapter: "AdapterInfo | None" = None,
+        adapter: AdapterInfo | None = None,
         replay_path: Path | None = None,
-    ) -> "RadioBackend":
+    ) -> RadioBackend:
         if backend_type == "replay":
             from ..backends.replay import ReplayBackend
 

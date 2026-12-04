@@ -22,9 +22,7 @@ from .findings import Severity
 # The Bluetooth SIG base UUID. Any 16- or 32-bit UUID expands into this.
 BASE_UUID_SUFFIX = "-0000-1000-8000-00805f9b34fb"
 
-_UUID_RE = re.compile(
-    r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"
-)
+_UUID_RE = re.compile(r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$")
 
 
 def normalize(uuid: str) -> str:

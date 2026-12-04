@@ -28,7 +28,7 @@ def _slice(spec) -> str:
 
 def _observed_replies(engine: ProtocolEngine, trace: Trace | None) -> dict[Any, bytes]:
     out: dict[Any, bytes] = {}
-    for e in (trace.events if trace else []):
+    for e in trace.events if trace else []:
         if e.dir != "p2c":
             continue
         frame = engine.decode(e.data)
@@ -48,7 +48,11 @@ def reply_template(request: MessageSpec, reply: MessageSpec, observed: bytes | N
             parts.append(_slice(twin))
         elif spec.semantic == "timestamp" and spec.type in ("u32le", "u32be"):
             parts.append(f"{{ts:{spec.type}}}")
-        elif observed is not None and spec.size is not None and len(observed) >= spec.offset + spec.size:
+        elif (
+            observed is not None
+            and spec.size is not None
+            and len(observed) >= spec.offset + spec.size
+        ):
             parts.append(observed[spec.offset : spec.offset + spec.size].hex())
         elif spec.size is not None:
             parts.append(f"{{zero:{spec.size}}}")
@@ -56,13 +60,17 @@ def reply_template(request: MessageSpec, reply: MessageSpec, observed: bytes | N
     return "".join(parts)
 
 
-def emulation_rules(protocol: dict, semantics: Semantics, trace: Trace | None) -> tuple[list[dict], list[str]]:
+def emulation_rules(
+    protocol: dict, semantics: Semantics, trace: Trace | None
+) -> tuple[list[dict], list[str]]:
     engine = ProtocolEngine(protocol)
     observed = _observed_replies(engine, trace)
     rules, notes = [], []
     for request in (m for m in semantics.messages if m.direction == "request"):
         if request.cmd is None:
-            notes.append(f"{request.name or request.label}: unframed GATT write, no command to match a rule on")
+            notes.append(
+                f"{request.name or request.label}: unframed GATT write, no command to match a rule on"
+            )
             continue
         reply = semantics.reply_for(request.cmd)
         if reply is None:
@@ -71,13 +79,17 @@ def emulation_rules(protocol: dict, semantics: Semantics, trace: Trace | None) -
         response.update(reply.header)
         # The profile's own field names: a model may call the command "opcode".
         response[engine.codec.command_field] = reply.cmd
-        response[engine.codec.payload_field] = reply_template(request, reply, observed.get(reply.cmd))
-        rules.append({
-            "name": f"auto-{(request.name or hex(request.cmd)).lower()}",
-            "on_cmd": request.cmd,
-            "description": "generated from the learned message layouts",
-            "respond": [response],
-        })
+        response[engine.codec.payload_field] = reply_template(
+            request, reply, observed.get(reply.cmd)
+        )
+        rules.append(
+            {
+                "name": f"auto-{(request.name or hex(request.cmd)).lower()}",
+                "on_cmd": request.cmd,
+                "description": "generated from the learned message layouts",
+                "respond": [response],
+            }
+        )
     pushes = [m.name or m.label for m in semantics.messages if m.direction == "push"]
     if pushes:
         notes.append(f"no rules for unsolicited messages (trigger unknown): {', '.join(pushes)}")
@@ -90,7 +102,7 @@ def check_emulation(protocol: dict, trace: Trace | None) -> dict:
     semantics = parse_semantics(protocol)
     tally = Counter()
     problems: list[str] = []
-    for e in (trace.events if trace else []):
+    for e in trace.events if trace else []:
         if e.dir != "c2p":
             continue
         frame = engine.decode(e.data)
@@ -139,27 +151,39 @@ def build_profile(
 
     # Field provenance reflects what verification actually established.
     for message in protocol["messages"]:
-        spec = next(m for m in semantics.messages if m.name == message.get("name") and m.direction == message["direction"])
+        spec = next(
+            m
+            for m in semantics.messages
+            if m.name == message.get("name") and m.direction == message["direction"]
+        )
         for field_entry in message["payload"]:
             if (spec.key, field_entry["name"]) in verified_fields:
                 field_entry.setdefault("provenance", {})["verified"] = "offline"
 
-    commands = {f"0x{m.cmd:02X}": m.name for m in semantics.messages if m.cmd is not None and m.name}
+    commands = {
+        f"0x{m.cmd:02X}": m.name for m in semantics.messages if m.cmd is not None and m.name
+    }
     if commands:
         protocol["commands"] = commands
     if trace and trace.events:
         writes = Counter(e.uuid for e in trace.events if e.dir == "c2p" and e.uuid)
         notifies = Counter(e.uuid for e in trace.events if e.dir == "p2c" and e.uuid)
         if writes and notifies:
-            protocol["transport"] = {"write_uuid": writes.most_common(1)[0][0],
-                                     "notify_uuid": notifies.most_common(1)[0][0]}
+            protocol["transport"] = {
+                "write_uuid": writes.most_common(1)[0][0],
+                "notify_uuid": notifies.most_common(1)[0][0],
+            }
     rules, notes = emulation_rules(protocol, semantics, trace)
     if rules:
         protocol["emulation"] = {"rules": rules}
 
     doc: dict[str, Any] = {
         "brat_profile_version": 2,
-        "device": {"slug": slug, "name": slug, "source": "brat learn (model-assisted, verified offline)"},
+        "device": {
+            "slug": slug,
+            "name": slug,
+            "source": "brat learn (model-assisted, verified offline)",
+        },
     }
     if gatt_services:
         doc["gatt"] = {"services": gatt_services}

@@ -48,7 +48,7 @@ class Attempt:
 
 @dataclass
 class LearnResult:
-    status: str                     # done | pending | failed
+    status: str  # done | pending | failed
     profile: dict | None = None
     attempts: list[Attempt] = field(default_factory=list)
     emulation: dict | None = None
@@ -62,24 +62,45 @@ class LearnResult:
             "notes": self.notes,
             "emulation": self.emulation,
             "attempts": [
-                {"task": a.task, "iteration": a.iteration, "verdict": a.verdict} for a in self.attempts
+                {"task": a.task, "iteration": a.iteration, "verdict": a.verdict}
+                for a in self.attempts
             ],
         }
 
 
-def _loop(task, client, run_index, max_iterations, verify, build_prompt, convert, check, schema, attempts, result):
+def _loop(
+    task,
+    client,
+    run_index,
+    max_iterations,
+    verify,
+    build_prompt,
+    convert,
+    check,
+    schema,
+    attempts,
+    result,
+):
     feedback = ""
     for iteration in range(1, max_iterations + 1):
-        answer = client.complete(task, SYSTEM, build_prompt(feedback), schema, schema_name=task, run_index=run_index).data
+        answer = client.complete(
+            task, SYSTEM, build_prompt(feedback), schema, schema_name=task, run_index=run_index
+        ).data
         converted = convert(answer)
-        verdict: Verdict = check(converted) if verify else Verdict(None, notes=["verification disabled (ablation)"])
+        verdict: Verdict = (
+            check(converted)
+            if verify
+            else Verdict(None, notes=["verification disabled (ablation)"])
+        )
         attempts.append(Attempt(task, iteration, verdict.to_dict(), answer))
         if not verify or verdict.passed in (True, None):
             if verdict.passed is None and verify:
                 result.notes.append(f"{task}: accepted unverified ({'; '.join(verdict.notes)})")
             return converted, verdict
         feedback = verdict.feedback()
-    result.notes.append(f"{task}: still failing after {max_iterations} attempts; using the last answer")
+    result.notes.append(
+        f"{task}: still failing after {max_iterations} attempts; using the last answer"
+    )
     return converted, verdict
 
 
@@ -97,11 +118,17 @@ def learn(
     trace = evidence.trace
     try:
         framing, framing_verdict = _loop(
-            "framing", client, run_index, max_iterations, verify,
+            "framing",
+            client,
+            run_index,
+            max_iterations,
+            verify,
             lambda fb: framing_prompt(evidence, feedback=fb),
             lambda answer: framing_to_config(answer, name=slug),
             lambda cfg: verify_framing(cfg, trace),
-            FRAMING_SCHEMA, attempts, result,
+            FRAMING_SCHEMA,
+            attempts,
+            result,
         )
         if verify and framing_verdict.passed is False:
             result.notes.append("framing never verified; message inference skipped")
@@ -115,11 +142,17 @@ def learn(
             return verify_messages(protocol, trace)
 
         (messages, state_machine), message_verdict = _loop(
-            "messages", client, run_index, max_iterations, verify,
+            "messages",
+            client,
+            run_index,
+            max_iterations,
+            verify,
             lambda fb: messages_prompt(evidence, framing, feedback=fb),
             messages_to_blocks,
             check_messages,
-            MESSAGES_SCHEMA, attempts, result,
+            MESSAGES_SCHEMA,
+            attempts,
+            result,
         )
     except LLMPending as pending:
         result.status = "pending"
@@ -133,9 +166,19 @@ def learn(
     gatt = [s.to_dict() for s in base_profile.services] if base_profile else None
     try:
         doc, notes = build_profile(
-            slug, framing, messages, state_machine, trace, verified, gatt,
-            provenance={"model": client.config.model, "provider": client.config.provider,
-                        "verified": bool(verify), "run_index": run_index},
+            slug,
+            framing,
+            messages,
+            state_machine,
+            trace,
+            verified,
+            gatt,
+            provenance={
+                "model": client.config.model,
+                "provider": client.config.provider,
+                "verified": bool(verify),
+                "run_index": run_index,
+            },
         )
     except (ValueError, StopIteration) as exc:
         result.notes.append(f"could not assemble a profile from the accepted answers: {exc}")
@@ -161,4 +204,3 @@ def write_profile(doc: dict, path: str | Path) -> Path:
     )
     p.write_text(header + yaml.safe_dump(doc, sort_keys=False, width=100, allow_unicode=True))
     return p
-

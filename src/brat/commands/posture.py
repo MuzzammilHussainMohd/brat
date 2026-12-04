@@ -13,8 +13,8 @@ blur those two produce findings that evaporate under scrutiny.
 from __future__ import annotations
 
 import asyncio
+from collections.abc import Callable
 from dataclasses import dataclass, field
-from typing import Callable
 
 from bleak import BleakClient
 
@@ -65,7 +65,7 @@ def _is_stack_owned(service_uuid: str) -> bool:
     return norm_uuid(service_uuid) in _STACK_SERVICES
 
 
-def _reads_stalled_on_a_live_link(ctx: "PostureContext") -> bool:
+def _reads_stalled_on_a_live_link(ctx: PostureContext) -> bool:
     """Whether a read failed abnormally while the connection was working.
 
     A peripheral that requires bonding does not necessarily answer an unpaired
@@ -195,9 +195,7 @@ def check_link(ctx: PostureContext) -> list[Finding]:
     # `profile.encryption-expected` disagree on the same underlying fact for
     # a device whose readable characteristics happen to be uninitialised or
     # zero-length (a freshly reset or unbound unit, for instance).
-    readable = [
-        (s, c) for s, c in ctx.characteristics() if c.get("read_result") == "success"
-    ]
+    readable = [(s, c) for s, c in ctx.characteristics() if c.get("read_result") == "success"]
 
     # Generic Access and Generic Attribute are mandatory and the host stack
     # serves them itself, so their characteristics answer on every BLE device
@@ -229,8 +227,7 @@ def check_link(ctx: PostureContext) -> list[Finding]:
                     "example": device_readable[0][1]["uuid"],
                 },
                 remediation=(
-                    "Mandate an encrypted link (LE Secure Connections) before "
-                    "permitting reads."
+                    "Mandate an encrypted link (LE Secure Connections) before permitting reads."
                 ),
                 references=["Bluetooth Core Spec, Vol 3, Part H (Security Manager)"],
             )
@@ -326,8 +323,7 @@ def check_unauthenticated_reads(ctx: PostureContext) -> list[Finding]:
                 ),
                 evidence={
                     "characteristics": [
-                        f"{uuid_label(c['uuid'], 'characteristic')} ({c['uuid']})"
-                        for c in ordinary
+                        f"{uuid_label(c['uuid'], 'characteristic')} ({c['uuid']})" for c in ordinary
                     ]
                 },
                 remediation="Gate anything beyond public metadata behind an encrypted link.",
@@ -362,7 +358,7 @@ def check_secret_values(ctx: PostureContext) -> list[Finding]:
 
     from ..core import secrets as secret_scan
 
-    hits: list[tuple[dict, "secret_scan.SecretMatch"]] = []
+    hits: list[tuple[dict, secret_scan.SecretMatch]] = []
     for _service, char in ctx.characteristics():
         if char.get("read_result") != "success" or not char.get("value"):
             continue
@@ -465,16 +461,13 @@ def check_write_exposure(ctx: PostureContext) -> list[Finding]:
     # which would overclaim severity for a channel that is not actually
     # driven by anyone in range the way a plain write is.
     signed_only = [
-        (s, c)
-        for s, c in all_writable
-        if not (_PLAIN_WRITE_PROPS & set(c["properties"]))
+        (s, c) for s, c in all_writable if not (_PLAIN_WRITE_PROPS & set(c["properties"]))
     ]
     if signed_only:
         findings.append(
             Finding(
                 check="gatt.signed-write-only",
-                title=f"{len(signed_only)} characteristic(s) require authenticated "
-                "signed writes",
+                title=f"{len(signed_only)} characteristic(s) require authenticated signed writes",
                 severity=Severity.INFO,
                 target=ctx.address,
                 confidence=Confidence.CONFIRMED,
@@ -494,9 +487,7 @@ def check_write_exposure(ctx: PostureContext) -> list[Finding]:
 
     # Confirmed results first, if the user opted into probing.
     confirmed = [
-        (s, c)
-        for s, c in writable
-        if ctx.write_probes.get(c["uuid"]) == GattResult.SUCCESS.value
+        (s, c) for s, c in writable if ctx.write_probes.get(c["uuid"]) == GattResult.SUCCESS.value
     ]
     if confirmed:
         findings.append(
@@ -522,9 +513,7 @@ def check_write_exposure(ctx: PostureContext) -> list[Finding]:
         )
 
     unverified = [
-        (s, c)
-        for s, c in writable
-        if ctx.write_probes.get(c["uuid"]) == _UNVERIFIED_NO_RESPONSE
+        (s, c) for s, c in writable if ctx.write_probes.get(c["uuid"]) == _UNVERIFIED_NO_RESPONSE
     ]
     if unverified:
         findings.append(
@@ -578,9 +567,7 @@ def check_write_exposure(ctx: PostureContext) -> list[Finding]:
             )
         )
 
-    silent = [
-        (s, c) for s, c in writable if "write-without-response" in c["properties"]
-    ]
+    silent = [(s, c) for s, c in writable if "write-without-response" in c["properties"]]
     if silent:
         findings.append(
             Finding(
@@ -908,9 +895,7 @@ def check_profile_expectations(ctx: PostureContext) -> list[Finding]:
     security = ctx.profile.security
 
     if security.expect_encryption and ctx.connected_unpaired:
-        read_ok = any(
-            c.get("read_result") == "success" for _s, c in ctx.characteristics()
-        )
+        read_ok = any(c.get("read_result") == "success" for _s, c in ctx.characteristics())
         if read_ok:
             findings.append(
                 Finding(
@@ -1015,9 +1000,7 @@ async def _probe_writes(
                 ctx.write_probes[norm_uuid(char.uuid)] = result.value
 
 
-async def _try_pairing(
-    client: BleakClient, ctx: PostureContext, console: Console | None
-) -> None:
+async def _try_pairing(client: BleakClient, ctx: PostureContext, console: Console | None) -> None:
     """Attempt Just Works pairing, then undo it.
 
     BlueZ's default agent for a non-interactive process is effectively
@@ -1064,9 +1047,7 @@ async def execute(args, console: Console) -> Report:
         console.info("Observing advertisements ...")
     try:
         seen = await ble.scan(timeout=min(args.timeout, 6.0), adapter=args.adapter)
-        ctx.scan_result = next(
-            (r for r in seen if r.address.lower() == args.address.lower()), None
-        )
+        ctx.scan_result = next((r for r in seen if r.address.lower() == args.address.lower()), None)
         if ctx.scan_result is None:
             report.note(
                 "Device was not seen advertising during the scan window; address-type "
@@ -1085,9 +1066,7 @@ async def execute(args, console: Console) -> Report:
             if ranked and not tied:
                 ctx.profile = profile = ranked[0][0]
                 if verbose:
-                    console.info(
-                        f"Auto-matched profile '{profile.slug}' from advertising data."
-                    )
+                    console.info(f"Auto-matched profile '{profile.slug}' from advertising data.")
             elif tied:
                 # Applying either candidate's security.expect_pairing /
                 # expect_encryption expectations would be a coin flip - most
@@ -1153,7 +1132,7 @@ async def execute(args, console: Console) -> Report:
 
     try:
         await asyncio.wait_for(_probe(), timeout=hard_deadline)
-    except asyncio.TimeoutError:
+    except TimeoutError:
         # A connect that never succeeded is a real (if slow) refusal signal.
         # A connect that DID succeed before a later step hung must not be
         # reported as a failed connection - that would flip the verdict.
@@ -1200,9 +1179,7 @@ async def execute(args, console: Console) -> Report:
         "adapter": args.adapter,
         "connected_unpaired": ctx.connected_unpaired,
         "connect_error": ctx.connect_error or None,
-        "connect_error_class": (
-            ctx.connect_error_class.value if ctx.connect_error_class else None
-        ),
+        "connect_error_class": (ctx.connect_error_class.value if ctx.connect_error_class else None),
         "mtu": ctx.mtu,
         "profile": ctx.profile.slug if ctx.profile else None,
         "address_type": ctx.scan_result.address_type.value if ctx.scan_result else None,
@@ -1265,13 +1242,15 @@ def render(report: Report, console: Console) -> None:
         )
         if device_read:
             console.write(
-                "  " + console.red("VERDICT: ") +
-                "connected and read data with no pairing, no authentication, no encryption."
+                "  "
+                + console.red("VERDICT: ")
+                + "connected and read data with no pairing, no authentication, no encryption."
             )
         elif any_read_succeeded:
             console.write(
-                "  " + console.green("VERDICT: ") +
-                "connected without pairing, but none of the device's own characteristics "
+                "  "
+                + console.green("VERDICT: ")
+                + "connected without pairing, but none of the device's own characteristics "
                 "returned data."
             )
             console.write(
@@ -1288,8 +1267,9 @@ def render(report: Report, console: Console) -> None:
             )
         else:
             console.write(
-                "  " + console.yellow("VERDICT: ") +
-                "connected with no pairing, no authentication, no encryption - but no "
+                "  "
+                + console.yellow("VERDICT: ")
+                + "connected with no pairing, no authentication, no encryption - but no "
                 "characteristic read succeeded (either none were readable, or every "
                 "read was refused)."
             )
@@ -1301,15 +1281,21 @@ def render(report: Report, console: Console) -> None:
             )
     elif data.get("connect_error"):
         error_class = data.get("connect_error_class")
-        if error_class in ("authentication-required", "encryption-required", "authorization-required"):
+        if error_class in (
+            "authentication-required",
+            "encryption-required",
+            "authorization-required",
+        ):
             console.write(
-                "  " + console.green("VERDICT: ") +
-                f"the device refused an unauthenticated peer ({data['connect_error']})."
+                "  "
+                + console.green("VERDICT: ")
+                + f"the device refused an unauthenticated peer ({data['connect_error']})."
             )
         else:
             console.write(
-                "  " + console.yellow("VERDICT: ") +
-                f"inconclusive - connection failed without a security-specific reason "
+                "  "
+                + console.yellow("VERDICT: ")
+                + f"inconclusive - connection failed without a security-specific reason "
                 f"({data['connect_error']})."
             )
             console.write(
@@ -1324,8 +1310,8 @@ def render(report: Report, console: Console) -> None:
     if data["connected_unpaired"]:
         console.write()
         console.kv(
-            "exposed", f"{data['service_count']} services, "
-            f"{data['characteristic_count']} characteristics"
+            "exposed",
+            f"{data['service_count']} services, {data['characteristic_count']} characteristics",
         )
         if data.get("mtu"):
             console.kv("ATT MTU", data["mtu"])

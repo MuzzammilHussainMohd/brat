@@ -7,7 +7,8 @@ It wraps bleak to provide a consistent interface.
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, AsyncIterator
+from collections.abc import AsyncIterator
+from typing import TYPE_CHECKING
 
 from bleak import BleakClient, BleakScanner
 from bleak.backends.characteristic import BleakGATTCharacteristic
@@ -17,7 +18,7 @@ from bleak.backends.scanner import AdvertisementData
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability, Connection, RadioBackend, SessionRecorder
+from .base import Capability, SessionRecorder
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -44,7 +45,7 @@ class BlueZBackend:
     def name(self) -> str:
         return "bluez"
 
-    async def open(self, adapter: "AdapterInfo | None" = None) -> None:
+    async def open(self, adapter: AdapterInfo | None = None) -> None:
         if adapter:
             self._adapter = adapter.index
 
@@ -83,7 +84,7 @@ class BlueZBackend:
                         queue.get(),
                         timeout=min(remaining, 1.0),
                     )
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
 
                 adv_record = _bleak_to_adv_record(device, adv_data)
@@ -95,7 +96,7 @@ class BlueZBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> "BlueZConnection":
+    ) -> BlueZConnection:
         if self._recorder:
             self._recorder.record_connect(address)
 
@@ -220,7 +221,7 @@ class BlueZConnection:
                     if self._recorder:
                         self._recorder.record_notification(uuid, value)
                     yield value
-                except asyncio.TimeoutError:
+                except TimeoutError:
                     continue
         finally:
             if self.connected:

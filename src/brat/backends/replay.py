@@ -8,13 +8,14 @@ from __future__ import annotations
 
 import asyncio
 import json
+from collections.abc import AsyncIterator
 from pathlib import Path
-from typing import TYPE_CHECKING, Any, AsyncIterator
+from typing import TYPE_CHECKING, Any
 
 from ..model.address import AddressType, BdAddr
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
-from .base import Capability, Connection
+from .base import Capability
 
 if TYPE_CHECKING:
     from ..model.adapter import AdapterInfo
@@ -31,13 +32,18 @@ class ReplayBackend:
 
     @property
     def capabilities(self) -> Capability:
-        return Capability.REPLAY | Capability.SCAN_PASSIVE | Capability.CONNECT | Capability.GATT_CLIENT
+        return (
+            Capability.REPLAY
+            | Capability.SCAN_PASSIVE
+            | Capability.CONNECT
+            | Capability.GATT_CLIENT
+        )
 
     @property
     def name(self) -> str:
         return "replay"
 
-    async def open(self, adapter: "AdapterInfo | None" = None) -> None:
+    async def open(self, adapter: AdapterInfo | None = None) -> None:
         with self._path.open() as f:
             for line in f:
                 line = line.strip()
@@ -112,7 +118,7 @@ class ReplayBackend:
         self,
         address: str,
         timeout: float = 10.0,
-    ) -> "ReplayConnection":
+    ) -> ReplayConnection:
         return ReplayConnection(address, self._events, self._event_index)
 
 

@@ -49,9 +49,7 @@ def _shannon_entropy(data: bytes) -> float:
     for b in data:
         counts[b] += 1
     n = len(data)
-    return -sum(
-        (c / n) * math.log2(c / n) for c in counts if c
-    )
+    return -sum((c / n) * math.log2(c / n) for c in counts if c)
 
 
 def _looks_like_uuid(text: bytes) -> bool:
@@ -101,7 +99,9 @@ def scan(data: bytes) -> list[SecretMatch]:
 
     if _JWT_RE.match(data):
         matches.append(
-            SecretMatch(kind="jwt", detail="value has the three-part JWT structure", confidence="high")
+            SecretMatch(
+                kind="jwt", detail="value has the three-part JWT structure", confidence="high"
+            )
         )
         return matches  # a JWT match is unambiguous; skip weaker heuristics
 

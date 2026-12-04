@@ -16,8 +16,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..core.console import Console
 from ..core.consent import require_confirm
+from ..core.console import Console
 from ..core.findings import Confidence, Finding, Severity
 from ..core.peripheral import RoguePeripheral, run_until_interrupt
 from ..core.profile import load_profile

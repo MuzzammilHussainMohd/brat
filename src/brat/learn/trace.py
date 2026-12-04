@@ -55,7 +55,7 @@ class Event:
         return out
 
     @classmethod
-    def from_dict(cls, d: dict) -> "Event":
+    def from_dict(cls, d: dict) -> Event:
         if d.get("dir") not in DIRS:
             raise TraceError(f"event {d.get('seq')}: dir must be one of {DIRS}")
         if d.get("op") not in OPS:
@@ -83,13 +83,15 @@ class Trace:
     def save(self, path: str | Path) -> Path:
         p = Path(path)
         p.parent.mkdir(parents=True, exist_ok=True)
-        lines = [json.dumps({"brat_trace": TRACE_VERSION, "source": self.source, "meta": self.meta})]
+        lines = [
+            json.dumps({"brat_trace": TRACE_VERSION, "source": self.source, "meta": self.meta})
+        ]
         lines += [json.dumps(e.to_dict()) for e in self.events]
         p.write_text("\n".join(lines) + "\n")
         return p
 
     @classmethod
-    def load(cls, path: str | Path) -> "Trace":
+    def load(cls, path: str | Path) -> Trace:
         lines = [ln for ln in Path(path).expanduser().read_text().splitlines() if ln.strip()]
         if not lines:
             raise TraceError(f"{path}: empty trace")
@@ -166,7 +168,9 @@ def from_session_log(doc: dict) -> Trace:
             t = round(absolute - start, 6)
         rx = entry.get("direction") == "rx"
         op = "write" if rx else ("read" if entry.get("origin") == "read-reply" else "notify")
-        annotations = {k: entry[k] for k in ("label", "decoded", "frame_ok") if entry.get(k) is not None}
+        annotations = {
+            k: entry[k] for k in ("label", "decoded", "frame_ok") if entry.get(k) is not None
+        }
         events.append(
             Event(
                 seq=i,
@@ -178,7 +182,9 @@ def from_session_log(doc: dict) -> Trace:
                 annotations=annotations,
             )
         )
-    return Trace(source="session-log", events=events, meta={"connected_at": session.get("connected_at")})
+    return Trace(
+        source="session-log", events=events, meta={"connected_at": session.get("connected_at")}
+    )
 
 
 def from_drive_log(doc: dict) -> Trace:
@@ -186,7 +192,9 @@ def from_drive_log(doc: dict) -> Trace:
     events: list[Event] = []
     for step in doc.get("steps", []):
         if step.get("sent"):
-            events.append(Event(seq=len(events), dir="c2p", op="write", data=bytes.fromhex(step["sent"])))
+            events.append(
+                Event(seq=len(events), dir="c2p", op="write", data=bytes.fromhex(step["sent"]))
+            )
         for reply in step.get("replies", []):
             events.append(Event(seq=len(events), dir="p2c", op="notify", data=bytes.fromhex(reply)))
     return Trace(source="drive-log", events=events)
@@ -210,4 +218,3 @@ def load_any(path: str | Path) -> Trace:
     if "entries" in doc or "entries" in (doc.get("session") or {}):
         return from_session_log(doc)
     raise TraceError(f"{p}: not a BRAT trace, session log, or drive log")
-

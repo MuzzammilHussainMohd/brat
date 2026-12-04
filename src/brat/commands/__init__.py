@@ -9,6 +9,8 @@ Legacy commands from the original architecture are shimmed
 in commands/legacy/ until rewritten.
 """
 
+# Import command modules to register them
+from . import adapter  # noqa: F401
 from .base import (
     Command,
     CommandOutcome,
@@ -18,9 +20,6 @@ from .base import (
     register_command,
     run_async,
 )
-
-# Import command modules to register them
-from . import adapter  # noqa: F401
 
 __all__ = [
     "Command",

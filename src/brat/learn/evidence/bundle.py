@@ -18,7 +18,7 @@ import os
 import re
 import subprocess
 import xml.etree.ElementTree as ET
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 from .analyze import Analysis, MethodRef, analyze, dotted, outer_class, slice_for
@@ -50,12 +50,18 @@ def decompile(apk: str, toolchain: Toolchain, cache_root: Path) -> Path:
     env = dict(os.environ, JAVA_OPTS=os.environ.get("JAVA_OPTS", "-Xmx3g"))
     proc = subprocess.run(
         [toolchain.jadx, "-d", str(out), "-j", "2", "--show-bad-code", "--log-level", "error", apk],
-        capture_output=True, text=True, env=env,
+        capture_output=True,
+        text=True,
+        env=env,
     )
     if not (out / "sources").is_dir():
-        raise RuntimeError(f"jadx produced no sources (exit {proc.returncode}): {proc.stderr[-500:]}")
+        raise RuntimeError(
+            f"jadx produced no sources (exit {proc.returncode}): {proc.stderr[-500:]}"
+        )
     # jadx exits non-zero when some methods fail to decompile; the rest is usable.
-    (out / ".complete").write_text(json.dumps({"exit": proc.returncode, "stderr_tail": proc.stderr[-2000:]}))
+    (out / ".complete").write_text(
+        json.dumps({"exit": proc.returncode, "stderr_tail": proc.stderr[-2000:]})
+    )
     return out
 
 
@@ -143,7 +149,9 @@ def method_source(jadx_out: Path, ref: MethodRef) -> tuple[str, bool]:
     if blocks:
         return "\n\n".join(blocks), True
     if ref.name not in ("<init>", "<clinit>"):
-        declaration = re.search(rf"^[^\n]*\b{re.escape(ref.name)}\s*\([^)]*\)\s*;", text, re.MULTILINE)
+        declaration = re.search(
+            rf"^[^\n]*\b{re.escape(ref.name)}\s*\([^)]*\)\s*;", text, re.MULTILINE
+        )
         if declaration:
             return declaration.group().strip(), True
     lines = text.splitlines()
@@ -189,27 +197,44 @@ def build_bundle(
     for ref in ordered:
         source, exact = sources[ref]
         if len(source) > MAX_METHOD_CHARS:
-            source = source[:MAX_METHOD_CHARS] + f"\n// ... truncated: {len(source) - MAX_METHOD_CHARS} more characters"
+            source = (
+                source[:MAX_METHOD_CHARS]
+                + f"\n// ... truncated: {len(source) - MAX_METHOD_CHARS} more characters"
+            )
         # A whole-class fallback adds nothing when that class's methods are
         # already present individually.
-        if not source or source in seen_blocks or (not exact and outer_class(ref.cls) in exact_classes):
+        if (
+            not source
+            or source in seen_blocks
+            or (not exact and outer_class(ref.cls) in exact_classes)
+        ):
             continue
         if used + len(source) > max_chars:
             truncated += 1
             continue
         seen_blocks.add(source)
         used += len(source)
-        methods.append({
-            "class": dotted(ref.cls),
-            "method": ref.name,
-            "descriptor": ref.descriptor,
-            "reason": picked[ref],
-            "byte_score": analysis.byte_score.get(ref, 0),
-            "exact": exact,
-            "source": source,
-        })
-    referenced = sorted({m for entry in methods for m in re.findall(r"R\.string\.(\w+)", entry["source"])})
-    roles = sorted({a.role for a in analysis.anchors if any(dotted(a.method.cls) == e["class"] for e in methods)})
+        methods.append(
+            {
+                "class": dotted(ref.cls),
+                "method": ref.name,
+                "descriptor": ref.descriptor,
+                "reason": picked[ref],
+                "byte_score": analysis.byte_score.get(ref, 0),
+                "exact": exact,
+                "source": source,
+            }
+        )
+    referenced = sorted(
+        {m for entry in methods for m in re.findall(r"R\.string\.(\w+)", entry["source"])}
+    )
+    roles = sorted(
+        {
+            a.role
+            for a in analysis.anchors
+            if any(dotted(a.method.cls) == e["class"] for e in methods)
+        }
+    )
     return {
         "uuid": uuid,
         "fields": analysis.uuid_fields.get(uuid, []),
@@ -228,8 +253,11 @@ def coverage(inventory: Inventory, analysis: Analysis, bundles: dict[str, dict])
     for a in analysis.anchors:
         roles[a.role] = roles.get(a.role, 0) + 1
     if not inventory.dex_covers_ble:
-        verdict = "partial: BLE logic is outside dex (" + ", ".join(
-            f for f in inventory.frameworks if f not in ("kotlin",)) + ")"
+        verdict = (
+            "partial: BLE logic is outside dex ("
+            + ", ".join(f for f in inventory.frameworks if f not in ("kotlin",))
+            + ")"
+        )
     elif not bundles:
         verdict = "no evidence: no characteristic UUIDs were tied to code"
     elif analysis.obfuscation_ratio > 0.5:
@@ -251,8 +279,15 @@ def coverage(inventory: Inventory, analysis: Analysis, bundles: dict[str, dict])
         "uuids_only_in_files": sorted(in_files - in_code),
         "uuids_only_in_code": sorted(in_code - in_files),
         "bundles": {
-            u: ({"same_as": b["same_as"]} if "same_as" in b else
-                {"methods": len(b["methods"]), "chars": b["chars"], "dropped": b["methods_dropped_for_size"]})
+            u: (
+                {"same_as": b["same_as"]}
+                if "same_as" in b
+                else {
+                    "methods": len(b["methods"]),
+                    "chars": b["chars"],
+                    "dropped": b["methods_dropped_for_size"],
+                }
+            )
             for u, b in bundles.items()
         },
         "notes": inventory.notes + analysis.notes,
@@ -269,7 +304,7 @@ def extract(
 ) -> dict:
     out = Path(out_dir)
     (out / "bundles").mkdir(parents=True, exist_ok=True)
-    started = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    started = datetime.now(UTC).isoformat(timespec="seconds")
 
     inventory = inspect_apk(apk)
     analysis = analyze(apk)
@@ -284,13 +319,17 @@ def extract(
         if not bundle["methods"]:
             continue
         # UUIDs looked up in the same method share a slice; store it once.
-        signature = json.dumps([(m["class"], m["method"], m["descriptor"]) for m in bundle["methods"]])
+        signature = json.dumps(
+            [(m["class"], m["method"], m["descriptor"]) for m in bundle["methods"]]
+        )
         if signature in by_content:
             first = bundles[by_content[signature]]
             first["uuids"].append(u)
             first["fields"] += bundle["fields"]
             bundles[u] = {"same_as": by_content[signature]}
-            (out / "bundles" / f"{by_content[signature]}.json").write_text(json.dumps(first, indent=1))
+            (out / "bundles" / f"{by_content[signature]}.json").write_text(
+                json.dumps(first, indent=1)
+            )
             continue
         by_content[signature] = u
         bundle["uuids"] = [u]
@@ -305,7 +344,7 @@ def extract(
         "toolchain": toolchain.to_dict(),
         "params": {"max_chars": max_chars, "uuids": uuids},
         "started": started,
-        "finished": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+        "finished": datetime.now(UTC).isoformat(timespec="seconds"),
         "jadx_output": str(jadx_out),
     }
     (out / "inventory.json").write_text(json.dumps(inventory.to_dict(), indent=1))

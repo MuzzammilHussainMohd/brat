@@ -22,8 +22,8 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from ..core.console import Console
 from ..core.consent import require_confirm
+from ..core.console import Console
 from ..core.findings import Confidence, Finding, Severity
 from ..core.peripheral import RoguePeripheral, run_until_interrupt
 from ..core.profile import load_profile
@@ -49,9 +49,7 @@ def build_injection_rule(args, profile) -> EmulationRule:
     responses: list[ResponseSpec] = []
 
     if args.inject_raw is not None:
-        responses.append(
-            ResponseSpec(delay=args.delay, raw=args.inject_raw, label="injected-raw")
-        )
+        responses.append(ResponseSpec(delay=args.delay, raw=args.inject_raw, label="injected-raw"))
     elif args.inject is not None:
         cmd = as_int(args.as_cmd) if args.as_cmd is not None else on_cmd
         if cmd is None:
@@ -67,9 +65,7 @@ def build_injection_rule(args, profile) -> EmulationRule:
         }
         if args.direction is not None:
             fields["direction"] = as_int(args.direction)
-        responses.append(
-            ResponseSpec(delay=args.delay, fields=fields, label="injected")
-        )
+        responses.append(ResponseSpec(delay=args.delay, fields=fields, label="injected"))
     else:
         raise ValueError("nothing to inject: pass --inject TEMPLATE or --inject-raw TEMPLATE")
 

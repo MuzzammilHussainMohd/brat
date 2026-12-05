@@ -221,12 +221,16 @@ def test_permission_denied_raises_with_sudo_hint():
 
 
 # =============================================================================
-# Test: One working adapter (Tier 1)
+# Test: Tiers (SPEC-00 §7.3 updated)
+# Tier 0 = no adapter
+# Tier 1 = ≥1 working LE adapter → all commands ready
+# Tier 2 = ≥2 adapters with distinct stable_ids → adds relay
+# Tiers depend ONLY on hardware. Missing Python extras show as "blocked".
 # =============================================================================
 
 
 def test_one_working_adapter_tier1():
-    """One working adapter: Tier 1 (central only, no peripheral)."""
+    """One working adapter: Tier 1 - all commands ready (hardware)."""
     adapter = AdapterInfo(
         index="hci0",
         stable_id="usb:1234:5678:ABC",
@@ -236,45 +240,49 @@ def test_one_working_adapter_tier1():
         roles={AdapterRole.CENTRAL},
     )
 
-    # No bless = no peripheral capability
-    assessment = assess_tier([adapter], bless_available=False)
+    assessment = assess_tier([adapter])
 
+    # Tier depends ONLY on hardware
     assert assessment.tier == Tier.TIER_1
-    assert assessment.can_scan is True
-    assert assessment.can_enum is True
-    assert assessment.can_posture is True
-    assert assessment.can_clone is True
-    assert assessment.can_impersonate is False
-    assert assessment.can_inject is False
-    assert assessment.can_relay is False
+
+    # Check ready_for list - all commands should be listed
+    cmd_names = {r.command for r in assessment.ready_for}
+    assert cmd_names >= {"scan", "enum", "posture", "clone", "drive"}
+
+    # impersonate/inject may be blocked by missing bless (Python extra)
+    # but that's in ready_for, not a lower tier
+    imp = next((r for r in assessment.ready_for if r.command == "impersonate"), None)
+    assert imp is not None  # Command is listed regardless of bless
 
 
-def test_one_working_adapter_tier2_with_bless():
-    """One working adapter with bless: Tier 2 (impersonate + inject ready)."""
+def test_one_working_adapter_bless_blocked_not_lower_tier():
+    """Missing bless shows as 'blocked' in ready_for, not lower tier."""
     adapter = AdapterInfo(
         index="hci0",
         stable_id="usb:1234:5678:ABC",
         address=BdAddr(value="00:11:22:33:44:55", type=AddressType.PUBLIC),
         bus="usb",
         powered=True,
-        roles={AdapterRole.CENTRAL, AdapterRole.PERIPHERAL},
+        roles={AdapterRole.CENTRAL},
     )
 
-    assessment = assess_tier([adapter], bless_available=True)
+    # Mock bless as unavailable
+    with mock.patch("brat.hw.tiers._check_extra_available") as mock_check:
+        mock_check.return_value = (False, "run uv sync --extra peripheral")
+        assessment = assess_tier([adapter])
 
-    assert assessment.tier == Tier.TIER_2
-    assert assessment.can_impersonate is True
-    assert assessment.can_inject is True
-    assert assessment.can_relay is False  # Single adapter, no multi-role
+    # Tier is still 1 (hardware-only)
+    assert assessment.tier == Tier.TIER_1
+
+    # impersonate shows as blocked, not missing
+    imp = next((r for r in assessment.ready_for if r.command == "impersonate"), None)
+    assert imp is not None
+    assert imp.ready is False
+    assert "uv sync" in imp.blocked_by
 
 
-# =============================================================================
-# Test: Two adapters (Tier 2 + relay)
-# =============================================================================
-
-
-def test_two_adapters_tier3_relay_ready():
-    """Two adapters with bless: Tier 3 (relay ready)."""
+def test_two_adapters_tier2_relay_ready():
+    """Two adapters with distinct stable_ids: Tier 2 (adds relay)."""
     adapter1 = AdapterInfo(
         index="hci0",
         stable_id="usb:1234:5678:A",
@@ -289,13 +297,41 @@ def test_two_adapters_tier3_relay_ready():
         address=BdAddr(value="00:11:22:33:44:66", type=AddressType.PUBLIC),
         bus="usb",
         powered=True,
-        roles={AdapterRole.CENTRAL, AdapterRole.PERIPHERAL},
+        roles={AdapterRole.CENTRAL},
     )
 
-    assessment = assess_tier([adapter1, adapter2], bless_available=True)
+    assessment = assess_tier([adapter1, adapter2])
 
-    assert assessment.tier == Tier.TIER_3
-    assert assessment.can_relay is True
+    assert assessment.tier == Tier.TIER_2  # Two adapters = Tier 2
+
+    # relay should be in ready_for
+    relay = next((r for r in assessment.ready_for if r.command == "relay"), None)
+    assert relay is not None
+
+
+def test_two_adapters_same_stable_id_stays_tier1():
+    """Two adapters with SAME stable_id: stays Tier 1 (duplicates?)."""
+    adapter1 = AdapterInfo(
+        index="hci0",
+        stable_id="usb:1234:5678:SAME",
+        address=BdAddr(value="00:11:22:33:44:55", type=AddressType.PUBLIC),
+        bus="usb",
+        powered=True,
+        roles={AdapterRole.CENTRAL},
+    )
+    adapter2 = AdapterInfo(
+        index="hci1",
+        stable_id="usb:1234:5678:SAME",  # Same stable_id
+        address=BdAddr(value="00:11:22:33:44:66", type=AddressType.PUBLIC),
+        bus="usb",
+        powered=True,
+        roles={AdapterRole.CENTRAL},
+    )
+
+    assessment = assess_tier([adapter1, adapter2])
+
+    assert assessment.tier == Tier.TIER_1  # Same stable_id = not distinct
+    assert any("same stable_id" in issue.lower() for issue in assessment.issues)
 
 
 # =============================================================================
@@ -337,9 +373,9 @@ def test_zephyr_needs_setup_message():
         roles={AdapterRole.CENTRAL},
     )
 
-    assessment = assess_tier([adapter], bless_available=False)
+    assessment = assess_tier([adapter])
 
-    assert assessment.tier == Tier.TIER_0  # Not usable
+    assert assessment.tier == Tier.TIER_0  # Not usable (zero address)
     assert any("zero address" in issue.lower() for issue in assessment.issues)
 
 
@@ -378,7 +414,7 @@ def test_csr8510_warning_in_assessment():
         ble_unreliable=True,
     )
 
-    assessment = assess_tier([adapter], bless_available=False)
+    assessment = assess_tier([adapter])
 
     assert any("unreliable" in issue.lower() for issue in assessment.issues)
 
@@ -418,7 +454,7 @@ def test_intel_wifi_warning_in_assessment():
         shares_radio_with_wifi=True,
     )
 
-    assessment = assess_tier([adapter], bless_available=False)
+    assessment = assess_tier([adapter])
 
     assert any("wifi" in issue.lower() for issue in assessment.issues)
 
@@ -443,10 +479,14 @@ def test_single_adapter_relay_supported():
 
     # Apply quirks to get peripheral capability
     updated = apply_quirks(adapter)
-    assessment = assess_tier([updated], bless_available=True)
+    assessment = assess_tier([updated])
 
+    # Relay check from controller data, not chip names
     assert assessment.single_adapter_relay == "supported"
-    assert "extended advertising" in assessment.relay_reason.lower()
+    assert (
+        "multi-role" in assessment.relay_reason.lower()
+        or "extended" in assessment.relay_reason.lower()
+    )
 
 
 def test_single_adapter_relay_unlikely():
@@ -463,7 +503,7 @@ def test_single_adapter_relay_unlikely():
     )
 
     updated = apply_quirks(adapter)
-    assessment = assess_tier([updated], bless_available=True)
+    assessment = assess_tier([updated])
 
     assert assessment.single_adapter_relay == "unlikely"
 
@@ -481,10 +521,13 @@ def test_single_adapter_relay_unknown():
         le_features=[],
     )
 
-    assessment = assess_tier([adapter], bless_available=False)
+    assessment = assess_tier([adapter])
 
     assert assessment.single_adapter_relay == "unknown"
-    assert "unknown" in assessment.relay_reason.lower()
+    assert (
+        "unknown" in assessment.relay_reason.lower()
+        or "unreadable" in assessment.relay_reason.lower()
+    )
 
 
 # =============================================================================
@@ -538,6 +581,59 @@ def test_setup_generates_consistent_static_addr():
     # Verify it's a valid static random address (first byte has bits 7:6 = 11)
     first_byte = int(addr1.split(":")[0], 16)
     assert (first_byte & 0xC0) == 0xC0
+
+
+def test_static_addr_has_top_two_bits_11():
+    """Generated static address has top two bits = 11."""
+    # Test multiple seeds
+    for seed in ["test1", "test2", "usb:ffff:ffff:serial", "some-long-stable-id"]:
+        addr = generate_static_addr(seed)
+        first_byte = int(addr.split(":")[0], 16)
+
+        # Top two bits must be 11
+        assert (first_byte & 0xC0) == 0xC0, f"seed={seed} addr={addr}"
+
+
+def test_static_addr_not_all_ones():
+    """Generated static address is not all-ones (reserved)."""
+    from brat.hw.setup import validate_static_addr
+
+    # Test many seeds to ensure none produce all-ones
+    for i in range(100):
+        seed = f"test-seed-{i}"
+        addr = generate_static_addr(seed)
+        bytes_ = [int(b, 16) for b in addr.split(":")]
+
+        # Not all 0xFF
+        assert not (bytes_[0] == 0xFF and all(b == 0xFF for b in bytes_[1:])), f"all-ones: {addr}"
+
+        # Validation should pass
+        valid, err = validate_static_addr(addr)
+        assert valid, f"seed={seed} addr={addr} err={err}"
+
+
+def test_validate_static_addr_rejects_invalid():
+    """validate_static_addr rejects invalid addresses."""
+    from brat.hw.setup import validate_static_addr
+
+    # Invalid format
+    valid, err = validate_static_addr("not-an-address")
+    assert not valid
+    assert "format" in err.lower()
+
+    # Top two bits not 11
+    valid, err = validate_static_addr("00:11:22:33:44:55")  # 00 = 00xxxxxx
+    assert not valid
+    assert "top two bits" in err.lower()
+
+    # All-ones is reserved
+    valid, err = validate_static_addr("FF:FF:FF:FF:FF:FF")
+    assert not valid
+    assert "reserved" in err.lower()
+
+    # Valid static address
+    valid, err = validate_static_addr("C0:11:22:33:44:55")  # C0 = 11xxxxxx
+    assert valid
 
 
 # =============================================================================

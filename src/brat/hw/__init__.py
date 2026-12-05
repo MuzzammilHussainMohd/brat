@@ -26,14 +26,15 @@ from .setup import (
     check_setup_needed,
     generate_static_addr,
     setup_adapter,
+    validate_static_addr,
 )
 from .tiers import (
-    KNOWN_USB_DEVICES,
     Tier,
     TierAssessment,
     apply_quirks,
     assess_tier,
     get_chipset_name,
+    get_known_adapter,
 )
 
 __all__ = [
@@ -60,11 +61,12 @@ __all__ = [
     "setup_adapter",
     "check_setup_needed",
     "generate_static_addr",
+    "validate_static_addr",
     # Tiers
     "Tier",
     "TierAssessment",
     "assess_tier",
     "apply_quirks",
     "get_chipset_name",
-    "KNOWN_USB_DEVICES",
+    "get_known_adapter",
 ]

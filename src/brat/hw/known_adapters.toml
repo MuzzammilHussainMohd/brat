@@ -1,0 +1,78 @@
+# Known BLE adapter quirks database
+# SPEC-00 §7.3: Hardware quirks for adapter identification and workarounds
+#
+# This is DATA, not code. Add new adapters here by their USB VID:PID.
+#
+# Format:
+# [adapters."vid:pid"]
+# chipset = "Human-readable chipset name"
+# [adapters."vid:pid".quirks]
+# zero_address = true          # Needs static-addr setup (Zephyr hci_usb)
+# peripheral_capable = true    # Can act as BLE peripheral
+# ble_unreliable = true        # BLE stack unreliable, prefer BR/EDR
+# shares_radio_with_wifi = true # May have WiFi interference
+
+[adapters."2fe3:000b"]
+chipset = "nRF52840 (Zephyr hci_usb)"
+[adapters."2fe3:000b".quirks]
+zero_address = true
+peripheral_capable = true
+
+[adapters."1915:521f"]
+chipset = "nRF52840 (Nordic DK)"
+[adapters."1915:521f".quirks]
+zero_address = true
+peripheral_capable = true
+
+[adapters."0a12:0001"]
+chipset = "CSR8510"
+[adapters."0a12:0001".quirks]
+ble_unreliable = true
+
+[adapters."8087:0a2a"]
+chipset = "Intel 7260"
+[adapters."8087:0a2a".quirks]
+shares_radio_with_wifi = true
+
+[adapters."8087:0a2b"]
+chipset = "Intel 7265"
+[adapters."8087:0a2b".quirks]
+shares_radio_with_wifi = true
+
+[adapters."8087:0aaa"]
+chipset = "Intel AX200"
+[adapters."8087:0aaa".quirks]
+shares_radio_with_wifi = true
+peripheral_capable = true
+
+[adapters."8087:0026"]
+chipset = "Intel AX201"
+[adapters."8087:0026".quirks]
+shares_radio_with_wifi = true
+peripheral_capable = true
+
+[adapters."0bda:8771"]
+chipset = "RTL8761B"
+[adapters."0bda:8771".quirks]
+peripheral_capable = true
+
+[adapters."0bda:b00c"]
+chipset = "RTL8821C"
+[adapters."0bda:b00c".quirks]
+peripheral_capable = true
+
+[adapters."0cf3:e300"]
+chipset = "QCA6174"
+[adapters."0cf3:e300".quirks]
+shares_radio_with_wifi = true
+peripheral_capable = true
+
+[adapters."0a5c:21e8"]
+chipset = "BCM20702"
+[adapters."0a5c:21e8".quirks]
+peripheral_capable = true
+
+[adapters."0b05:17cb"]
+chipset = "BCM20702 (ASUS)"
+[adapters."0b05:17cb".quirks]
+peripheral_capable = true

@@ -1,19 +1,30 @@
 """Adapter capability tiers and hardware quirks.
 
-SPEC-00 §7.2: Three-tier capability model:
-- Tier 1: Central only (scan, enum, posture, clone) - most USB BLE adapters
-- Tier 2: Central + Peripheral (impersonate, inject) - requires bless + peripheral-capable
-- Tier 3: Relay (simultaneous central + peripheral) - two adapters OR multi-role chipset
+SPEC-00 §7.3 (updated): Tiers depend ONLY on hardware.
+- Tier 0: No adapter
+- Tier 1: ≥1 working LE adapter → all commands ready
+- Tier 2: ≥2 adapters with distinct stable_ids → adds relay
+
+Missing Python extras (bless, learn deps) show in ready-for list as
+"blocked: run uv sync --extra peripheral", never as a lower tier.
 
 §7.3: Known hardware quirks:
 - Zephyr hci_usb: zero public address until static-addr set
 - CSR8510: BLE unreliable, prefer BR/EDR only
 - Intel: often shares radio with WiFi, may have interference
+
+§7.3.1: Relay checks from controller-reported data:
+- le_multi_role: from LE supported states
+- ext_adv: from LE features
+- adv_set_random_addr: from supported commands
+- max_adv_sets: from controller info
+
+Never decide from chip names. "unknown" only when value can't be read.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import IntEnum
 from typing import Literal
 
@@ -21,31 +32,35 @@ from ..model.adapter import AdapterInfo, AdapterRole
 
 
 class Tier(IntEnum):
-    """Adapter capability tier."""
+    """Adapter capability tier (hardware only)."""
 
-    TIER_0 = 0  # Not usable (no adapter, blocked, error)
-    TIER_1 = 1  # Central only: scan, enum, posture, clone
-    TIER_2 = 2  # Central + Peripheral: impersonate, inject
-    TIER_3 = 3  # Relay: simultaneous central + peripheral
+    TIER_0 = 0  # No adapter
+    TIER_1 = 1  # ≥1 working LE adapter: all commands ready
+    TIER_2 = 2  # ≥2 adapters with distinct stable_ids: adds relay
 
 
-# Known USB VID:PID pairs and their quirks
-# Format: (VID:PID) -> (chipset_guess, quirks dict)
-KNOWN_USB_DEVICES: dict[str, tuple[str, dict[str, bool]]] = {
-    # Nordic nRF52840 (Zephyr hci_usb)
-    "2fe3:000b": ("nRF52840 (Zephyr hci_usb)", {"zero_address": True, "peripheral_capable": True}),
-    "1915:521f": ("nRF52840 (Nordic DK)", {"zero_address": True, "peripheral_capable": True}),
-    # CSR8510
-    "0a12:0001": ("CSR8510", {"ble_unreliable": True}),
-    # Intel
-    "8087:0a2a": ("Intel 7260", {"shares_radio_with_wifi": True}),
-    "8087:0a2b": ("Intel 7265", {"shares_radio_with_wifi": True}),
-    "8087:0aaa": ("Intel AX200", {"shares_radio_with_wifi": True, "peripheral_capable": True}),
-    "8087:0026": ("Intel AX201", {"shares_radio_with_wifi": True, "peripheral_capable": True}),
-    # Realtek
-    "0bda:8771": ("RTL8761B", {"peripheral_capable": True}),
-    "0bda:b00c": ("RTL8821C", {"peripheral_capable": True}),
-}
+# Commands available at each tier (hardware capability only)
+TIER_1_COMMANDS = frozenset({"scan", "enum", "posture", "clone", "drive", "impersonate", "inject"})
+TIER_2_COMMANDS = TIER_1_COMMANDS | frozenset({"relay"})
+
+
+@dataclass
+class CommandReadiness:
+    """Readiness status for a command."""
+
+    command: str
+    ready: bool
+    blocked_by: str | None = None  # e.g., "run uv sync --extra peripheral"
+
+
+@dataclass
+class RelayCheck:
+    """Single relay capability check from controller-reported data."""
+
+    name: str  # e.g., "le_multi_role", "ext_adv"
+    value: str | int | bool | None  # Actual value from controller
+    source: str  # Where the value came from (mgmt/D-Bus/HCI)
+    supports_relay: bool | None  # True/False/None if unknown
 
 
 @dataclass
@@ -55,40 +70,54 @@ class TierAssessment:
     tier: Tier
     adapters: list[AdapterInfo]
 
-    # Capability flags
-    can_scan: bool = False
-    can_enum: bool = False
-    can_posture: bool = False
-    can_clone: bool = False
-    can_impersonate: bool = False
-    can_inject: bool = False
-    can_relay: bool = False
+    # Ready-for list with blockers
+    ready_for: list[CommandReadiness] = field(default_factory=list)
 
-    # Relay assessment
+    # Relay checks from controller data (not chip names)
+    relay_checks: list[RelayCheck] = field(default_factory=list)
     single_adapter_relay: Literal["supported", "unlikely", "unknown"] = "unknown"
     relay_reason: str = ""
 
-    # Issues
-    issues: list[str] = None  # type: ignore[assignment]
-
-    def __post_init__(self) -> None:
-        if self.issues is None:
-            self.issues = []
+    # Issues/warnings
+    issues: list[str] = field(default_factory=list)
 
 
-def assess_tier(adapters: list[AdapterInfo], bless_available: bool = False) -> TierAssessment:
+def _check_extra_available(extra: str) -> tuple[bool, str]:
+    """Check if a Python extra is available.
+
+    Returns (available, install_hint).
+    """
+    if extra == "peripheral":
+        try:
+            import bless  # noqa: F401
+
+            return True, ""
+        except ImportError:
+            return False, "run uv sync --extra peripheral"
+    elif extra == "learn":
+        try:
+            import anthropic  # noqa: F401
+
+            return True, ""
+        except ImportError:
+            return False, "run uv sync --extra learn"
+    return True, ""
+
+
+def assess_tier(adapters: list[AdapterInfo]) -> TierAssessment:
     """Assess capability tier from available adapters.
+
+    Tiers depend ONLY on hardware. Missing Python extras show as
+    "blocked" in ready_for, never as a lower tier.
 
     Args:
         adapters: List of discovered adapters
-        bless_available: Whether bless library is importable
 
     Returns:
-        TierAssessment with tier level and capability flags
+        TierAssessment with tier level and ready-for list
     """
-    # Filter to usable adapters
+    # Filter to usable adapters (powered, not zero-address, can central)
     usable = [a for a in adapters if a.is_usable]
-    peripheral_capable = [a for a in usable if a.can_peripheral]
 
     issues: list[str] = []
 
@@ -110,83 +139,146 @@ def assess_tier(adapters: list[AdapterInfo], bless_available: bool = False) -> T
         indices = ", ".join(a.index for a in wifi_share)
         issues.append(f"Adapter(s) share radio with WiFi (may have interference): {indices}")
 
-    # Tier 0: No usable adapters
+    # Determine tier based ONLY on hardware
     if not usable:
-        return TierAssessment(
-            tier=Tier.TIER_0,
-            adapters=adapters,
-            issues=issues + ["No usable adapters found"],
-        )
+        tier = Tier.TIER_0
+        issues.append("No usable adapters found")
+    elif len(usable) >= 2:
+        # Check distinct stable_ids
+        stable_ids = {a.stable_id for a in usable}
+        if len(stable_ids) >= 2:
+            tier = Tier.TIER_2
+        else:
+            tier = Tier.TIER_1
+            issues.append("Multiple adapters but same stable_id (duplicates?)")
+    else:
+        tier = Tier.TIER_1
 
-    # Tier 1: At least one usable adapter for central operations
-    result = TierAssessment(
-        tier=Tier.TIER_1,
+    # Build ready-for list
+    ready_for: list[CommandReadiness] = []
+
+    # Check Python extras
+    bless_ok, bless_hint = _check_extra_available("peripheral")
+
+    if tier >= Tier.TIER_1:
+        # All Tier 1 commands
+        for cmd in ["scan", "enum", "posture", "clone", "drive"]:
+            ready_for.append(CommandReadiness(command=cmd, ready=True))
+
+        # impersonate/inject need bless
+        for cmd in ["impersonate", "inject"]:
+            if bless_ok:
+                ready_for.append(CommandReadiness(command=cmd, ready=True))
+            else:
+                ready_for.append(CommandReadiness(command=cmd, ready=False, blocked_by=bless_hint))
+
+    if tier >= Tier.TIER_2:
+        # Relay needs bless
+        if bless_ok:
+            ready_for.append(CommandReadiness(command="relay", ready=True))
+        else:
+            ready_for.append(CommandReadiness(command="relay", ready=False, blocked_by=bless_hint))
+
+    # Assess single-adapter relay from controller data
+    relay_checks: list[RelayCheck] = []
+    single_relay: Literal["supported", "unlikely", "unknown"] = "unknown"
+    relay_reason = "no adapters"
+
+    if usable:
+        relay_checks, single_relay, relay_reason = _assess_relay_from_controller(usable)
+
+    return TierAssessment(
+        tier=tier,
         adapters=adapters,
-        can_scan=True,
-        can_enum=True,
-        can_posture=True,
-        can_clone=True,
+        ready_for=ready_for,
+        relay_checks=relay_checks,
+        single_adapter_relay=single_relay,
+        relay_reason=relay_reason,
         issues=issues,
     )
 
-    # Tier 2: Peripheral capability (requires bless + peripheral-capable adapter)
-    if bless_available and peripheral_capable:
-        result.tier = Tier.TIER_2
-        result.can_impersonate = True
-        result.can_inject = True
 
-    # Tier 3: Relay capability (two adapters OR multi-role chipset)
-    result.single_adapter_relay, result.relay_reason = _assess_single_adapter_relay(usable)
-
-    if len(usable) >= 2 and bless_available:
-        # Two adapters: one central, one peripheral
-        result.tier = Tier.TIER_3
-        result.can_relay = True
-    elif result.single_adapter_relay == "supported":
-        result.tier = Tier.TIER_3
-        result.can_relay = True
-
-    return result
-
-
-def _assess_single_adapter_relay(
+def _assess_relay_from_controller(
     adapters: list[AdapterInfo],
-) -> tuple[Literal["supported", "unlikely", "unknown"], str]:
-    """Assess whether single-adapter relay is possible.
+) -> tuple[list[RelayCheck], Literal["supported", "unlikely", "unknown"], str]:
+    """Assess single-adapter relay from controller-reported data.
+
+    Per §7.3.1: Check le_multi_role, ext_adv, adv_set_random_addr, max_adv_sets.
+    Never decide from chip names.
 
     Returns:
-        (status, reason) tuple
+        (relay_checks, status, reason)
     """
-    if not adapters:
-        return "unknown", "no adapters"
+    checks: list[RelayCheck] = []
 
-    # Check for known multi-role chipsets
     for adapter in adapters:
-        if adapter.usb_vid_pid:
-            known = KNOWN_USB_DEVICES.get(adapter.usb_vid_pid)
-            if known:
-                chipset, quirks = known
-                if quirks.get("peripheral_capable") and adapter.can_central:
-                    # Check if this chipset supports simultaneous central/peripheral
-                    # Most BLE 5.0+ chipsets do
-                    if "extended_advertising" in adapter.le_features:
-                        return (
-                            "supported",
-                            f"{chipset} supports multi-role with extended advertising",
-                        )
-                    return "unlikely", f"{chipset} peripheral-capable but no extended advertising"
+        # Check adapter.roles for multi-role capability (CENTRAL + PERIPHERAL)
+        has_peripheral = AdapterRole.PERIPHERAL in adapter.roles
+        has_central = AdapterRole.CENTRAL in adapter.roles
+        multi_role = has_peripheral and has_central
 
-    # Check LE features for multi-role hints
-    for adapter in adapters:
-        if "extended_advertising" in adapter.le_features and adapter.can_peripheral:
-            return "supported", f"{adapter.index} has extended advertising + peripheral role"
+        checks.append(
+            RelayCheck(
+                name="le_multi_role",
+                value=multi_role,
+                source="Adapter roles (D-Bus Adapter1.Roles or btmgmt info)",
+                supports_relay=multi_role,
+            )
+        )
 
-    # Unknown - would need testing
-    return "unknown", "single-adapter relay capability unknown (needs testing)"
+        # Check extended advertising from le_features
+        ext_adv = "extended_advertising" in adapter.le_features
+        checks.append(
+            RelayCheck(
+                name="ext_adv",
+                value=ext_adv if adapter.le_features else None,
+                source="LE features (D-Bus LEAdvertisingManager1.SupportedFeatures)",
+                supports_relay=ext_adv if adapter.le_features else None,
+            )
+        )
+
+        # Check 3: Max Advertising Sets (>1 needed for relay)
+        # This would come from LEAdvertisingManager1.SupportedInstances
+        max_adv_sets = None  # Would need to read from controller
+        checks.append(
+            RelayCheck(
+                name="max_adv_sets",
+                value=max_adv_sets,
+                source="LEAdvertisingManager1.SupportedInstances (D-Bus)",
+                supports_relay=max_adv_sets > 1 if max_adv_sets is not None else None,
+            )
+        )
+
+        # Check 4: Set Random Address command support
+        # Would need to read from HCI supported commands
+        adv_set_random = None
+        checks.append(
+            RelayCheck(
+                name="adv_set_random_addr",
+                value=adv_set_random,
+                source="HCI supported commands (requires detaching from BlueZ)",
+                supports_relay=adv_set_random if adv_set_random is not None else None,
+            )
+        )
+
+        # Determine status based on what we can observe
+        # Multi-role + extended advertising → supported
+        # Multi-role but no extended advertising → unlikely
+        # No multi-role capability → unknown (can't determine)
+        if multi_role and ext_adv:
+            return checks, "supported", "controller reports multi-role and extended advertising"
+        elif multi_role and not ext_adv:
+            return checks, "unlikely", "multi-role capable but no extended advertising"
+        # else continue checking other adapters
+
+    # No adapter showed multi-role capability
+    return checks, "unknown", "multi-role capability unknown from controller data"
 
 
 def apply_quirks(adapter: AdapterInfo, vid_pid: str | None = None) -> AdapterInfo:
     """Apply known quirks to an adapter based on its USB VID:PID.
+
+    Uses hw/known_adapters.toml for quirks data.
 
     Args:
         adapter: Base adapter info
@@ -199,11 +291,13 @@ def apply_quirks(adapter: AdapterInfo, vid_pid: str | None = None) -> AdapterInf
     if not vid_pid:
         return adapter
 
-    known = KNOWN_USB_DEVICES.get(vid_pid.lower())
+    known = get_known_adapter(vid_pid)
     if not known:
         return adapter
 
-    chipset, quirks = known
+    chipset = str(known.get("chipset", ""))
+    quirks_raw = known.get("quirks")
+    quirks: dict[str, bool] = quirks_raw if isinstance(quirks_raw, dict) else {}
 
     # Build updated adapter
     updates: dict[str, str | bool | set[AdapterRole]] = {
@@ -229,7 +323,28 @@ def apply_quirks(adapter: AdapterInfo, vid_pid: str | None = None) -> AdapterInf
     return adapter.model_copy(update=updates)
 
 
+def get_known_adapter(vid_pid: str) -> dict[str, object] | None:
+    """Get known adapter info from hw/known_adapters.toml."""
+    import tomllib
+    from pathlib import Path
+
+    toml_path = Path(__file__).parent / "known_adapters.toml"
+    if not toml_path.exists():
+        return None
+
+    try:
+        with open(toml_path, "rb") as f:
+            data = tomllib.load(f)
+        result = data.get("adapters", {}).get(vid_pid.lower())
+        return dict(result) if isinstance(result, dict) else None
+    except Exception:
+        return None
+
+
 def get_chipset_name(vid_pid: str) -> str | None:
     """Get chipset name for a USB VID:PID."""
-    known = KNOWN_USB_DEVICES.get(vid_pid.lower())
-    return known[0] if known else None
+    known = get_known_adapter(vid_pid)
+    if not known:
+        return None
+    chipset = known.get("chipset")
+    return str(chipset) if chipset else None

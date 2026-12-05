@@ -31,11 +31,16 @@ def generate_static_addr(seed: str) -> str:
     Static random addresses have the two MSBs of the first byte set to 11.
     Format: XX:XX:XX:XX:XX:XX where first byte has bits 7:6 = 11.
 
+    The remaining 46 bits cannot be all-ones (reserved).
+
     Args:
         seed: Seed string (e.g., USB serial, stable_id)
 
     Returns:
         Static random address
+
+    DEVIATION: Uses deterministic SHA-256 instead of random generation.
+    Override with --address or config [adapters.<alias>].address.
     """
     # Hash the seed to get reproducible bytes
     h = hashlib.sha256(seed.encode()).digest()
@@ -47,7 +52,41 @@ def generate_static_addr(seed: str) -> str:
     # First byte: bits 7:6 = 11, rest from hash
     addr_bytes[0] = (addr_bytes[0] & 0x3F) | 0xC0
 
+    # Ensure remaining bits are not all-ones (reserved address)
+    # If all remaining bits are 1, flip the LSB of byte 5
+    if addr_bytes[0] == 0xFF and all(b == 0xFF for b in addr_bytes[1:]):
+        addr_bytes[5] = 0xFE
+
     return ":".join(f"{b:02X}" for b in addr_bytes)
+
+
+def validate_static_addr(addr: str) -> tuple[bool, str]:
+    """Validate a static random address.
+
+    Checks:
+    - Format: XX:XX:XX:XX:XX:XX
+    - Top two bits of first byte are 11
+    - Remaining 46 bits are not all-ones
+
+    Returns:
+        (valid, error_message)
+    """
+    import re
+
+    if not re.match(r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$", addr):
+        return False, "Invalid format (expected XX:XX:XX:XX:XX:XX)"
+
+    bytes_ = [int(b, 16) for b in addr.split(":")]
+
+    # Check top two bits are 11
+    if (bytes_[0] & 0xC0) != 0xC0:
+        return False, "Top two bits of first byte must be 11 (static random)"
+
+    # Check not all-ones
+    if bytes_[0] == 0xFF and all(b == 0xFF for b in bytes_[1:]):
+        return False, "All-ones address is reserved"
+
+    return True, ""
 
 
 def setup_adapter(

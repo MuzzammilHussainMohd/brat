@@ -434,6 +434,13 @@ def _build_cli_commands() -> None:
             bool,
             typer.Option("--force", "-f", help="Force reconfiguration even if already configured"),
         ] = False,
+        address: Annotated[
+            str | None,
+            typer.Option(
+                "--address",
+                help="Static address to use (XX:XX:XX:XX:XX:XX). Overrides auto-generation.",
+            ),
+        ] = None,
     ) -> None:
         """Setup adapter(s) for BRAT use.
 
@@ -441,9 +448,18 @@ def _build_cli_commands() -> None:
         This command is idempotent - running it twice produces no changes.
 
         Uses btmgmt static-addr for address assignment (not raw HCI).
+        Default address is deterministic SHA-256 from stable_id. Override with
+        --address or config [adapters.<alias>].address.
         """
-        from ..hw import discover_adapters, setup_adapter
+        from ..hw import discover_adapters, setup_adapter, validate_static_addr
         from ..hw.setup import check_setup_needed
+
+        # Validate --address if provided
+        if address:
+            valid, err = validate_static_addr(address)
+            if not valid:
+                state.output.error(f"Invalid address: {err}")
+                sys.exit(ExitCode.USAGE)
 
         with state.output.status("Discovering adapters..."):
             adapters = run_async(discover_adapters())
@@ -478,7 +494,16 @@ def _build_cli_commands() -> None:
             if not force:
                 state.output.info(f"{adapter.index}: {reason}")
             with state.output.status(f"Setting up {adapter.index}..."):
-                result = setup_adapter(adapter, force=force)
+                # Check config for adapter-specific address
+                # Config format: [adapters.<stable_id>].address or [adapters.<alias>].address
+                cfg_addr = None
+                if state.config and hasattr(state.config, "adapters"):
+                    adapter_cfg = getattr(state.config.adapters, adapter.stable_id, None)
+                    if adapter_cfg and hasattr(adapter_cfg, "address"):
+                        cfg_addr = adapter_cfg.address
+                # CLI --address overrides config
+                static_addr = address or cfg_addr
+                result = setup_adapter(adapter, force=force, static_addr=static_addr)
             results.append(result)
 
             if result.success:

@@ -1,37 +1,64 @@
-"""Legacy command shims.
+"""Legacy command wrappers.
 
-Provides backward compatibility for existing commands by wrapping
-them with the new Typer CLI interface.
+Provides Command implementations for legacy commands so they can be
+invoked via brat.api.run() and are listed in the command registry.
 
-The original argparse-based commands are preserved and can still
-be called directly, but these shims allow them to be invoked through
-the unified Typer CLI.
+Each wrapper:
+1. Defines request/result Pydantic models
+2. Calls the existing execute(args, console) function
+3. Returns CommandOutcome for Envelope wrapping
 """
 
 from __future__ import annotations
 
-# Legacy commands that will be shimmed
+# Import all command modules to trigger registration
+from . import clone as _clone
+from . import doctor as _doctor
+from . import drive as _drive
+from . import enumerate as _enumerate
+from . import impersonate as _impersonate
+from . import inject as _inject
+from . import learn as _learn
+from . import posture as _posture
+from . import profiles as _profiles
+from . import protocol as _protocol
+from . import scan as _scan
+from . import score as _score
+
+# Suppress unused import warnings
+__all__ = [
+    "_doctor",
+    "_scan",
+    "_enumerate",
+    "_posture",
+    "_clone",
+    "_impersonate",
+    "_inject",
+    "_drive",
+    "_profiles",
+    "_protocol",
+    "_score",
+    "_learn",
+]
+
+# Legacy commands now registered
 LEGACY_COMMANDS = [
+    "doctor",
     "scan",
-    "enumerate",
+    "enum",
     "posture",
     "clone",
     "impersonate",
     "inject",
     "drive",
-    "profiles",
-    "protocol",
+    "profiles.list",
+    "profiles.show",
+    "profiles.validate",
+    "protocol.infer",
+    "protocol.decode",
+    "protocol.synth",
     "score",
-    "learn",
+    "learn.evidence",
+    "learn.score-evidence",
+    "learn.run",
 ]
-
-
-def register_legacy_commands() -> None:
-    """Register legacy commands with the Typer CLI.
-
-    This is called during CLI initialization to make legacy commands
-    available alongside the new command implementations.
-    """
-    # For now, legacy commands are accessed via the old entry point
-    # Full migration will wrap each command individually
-    pass

@@ -184,9 +184,10 @@ class TestPredefinedErrors:
         """OUT_OF_SCOPE should exit 6."""
         assert OUT_OF_SCOPE.exit_code == 6
 
-    def test_replay_diverged_exit_1(self) -> None:
-        """REPLAY_DIVERGED should exit 1 (internal)."""
-        assert REPLAY_DIVERGED.exit_code == 1
+    def test_replay_diverged_exit_5(self) -> None:
+        """REPLAY_DIVERGED should exit 5 (target behaved differently)."""
+        assert REPLAY_DIVERGED.exit_code == ExitCode.TARGET
+        assert REPLAY_DIVERGED.exit_code == 5
 
     def test_internal_error_exit_1(self) -> None:
         """INTERNAL_ERROR should exit 1."""

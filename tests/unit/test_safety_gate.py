@@ -275,3 +275,115 @@ class TestDryRun:
         # Caller (command) checks is_dry_run() to decide whether to execute
         assert gate.is_dry_run()
         # If dry_run, command prints plan and returns exit 0 without action
+
+
+class TestDryRunModifyBehavior:
+    """Test actual dry-run behavior with a MODIFY-level command."""
+
+    def test_modify_dry_run_outputs_plan_and_skips_connect(self) -> None:
+        """MODIFY command with --dry-run prints plan, includes in data, never connects, exits 0."""
+        import asyncio
+
+        from pydantic import BaseModel
+
+        from brat.commands.base import CommandOutcome
+        from brat.core.config import BratConfig
+        from brat.core.context import RunContext
+
+        # Track whether connect was called
+        connect_called = False
+
+        class MockBackendFactory:
+            def create(self, backend_type, adapter=None, replay_path=None):
+                class MockBackend:
+                    async def open(self, adapter=None):
+                        pass
+
+                    async def close(self):
+                        pass
+
+                    async def connect(self, address, timeout=10.0):
+                        nonlocal connect_called
+                        connect_called = True
+                        raise RuntimeError("connect should not be called in dry-run")
+
+                return MockBackend()
+
+        # Define a test MODIFY command
+        class WriteRequest(BaseModel):
+            address: str
+            handle: int
+            value: bytes
+
+        class WriteResult(BaseModel):
+            planned_ops: list[dict]
+            executed: bool
+
+        class TestWriteCommand:
+            name = "test.write"
+            summary = "Test write command"
+            level = ActionLevel.MODIFY
+            request_model = WriteRequest
+            result_model = WriteResult
+
+            async def run(self, req: WriteRequest, ctx: RunContext) -> CommandOutcome[WriteResult]:
+                # Check safety
+                ctx.check_safety(ActionLevel.MODIFY, target_address=req.address)
+
+                # Build the plan
+                planned_ops = [
+                    {
+                        "op": "write",
+                        "target": req.address,
+                        "handle": req.handle,
+                        "value": req.value.hex(),
+                    }
+                ]
+
+                # In dry-run mode: return plan without executing
+                if ctx.safety.is_dry_run():
+                    return CommandOutcome(
+                        data=WriteResult(planned_ops=planned_ops, executed=False),
+                        status="ok",
+                    )
+
+                # Actual execution (not reached in dry-run)
+                backend = ctx.get_backend()
+                await backend.open()
+                conn = await backend.connect(req.address)  # noqa: F841 - unused in test
+                # ... would do write here ...
+                return CommandOutcome(
+                    data=WriteResult(planned_ops=planned_ops, executed=True),
+                    status="ok",
+                )
+
+        # Create context with dry_run=True and proper scope
+        config = BratConfig(scope=Scope(addresses=["AA:BB:CC:DD:EE:FF"]))
+        ctx = RunContext(
+            config=config,
+            backend_factory=MockBackendFactory(),
+            dry_run=True,
+            allow_modify=True,
+        )
+
+        # Run the command
+        cmd = TestWriteCommand()
+        req = WriteRequest(address="AA:BB:CC:DD:EE:FF", handle=42, value=b"\x01\x02\x03\x04")
+        outcome = asyncio.run(cmd.run(req, ctx))
+
+        # Verify: plan is in envelope data
+        assert outcome.data is not None
+        assert len(outcome.data.planned_ops) == 1
+        assert outcome.data.planned_ops[0]["op"] == "write"
+        assert outcome.data.planned_ops[0]["target"] == "AA:BB:CC:DD:EE:FF"
+        assert outcome.data.planned_ops[0]["handle"] == 42
+        assert outcome.data.planned_ops[0]["value"] == "01020304"
+
+        # Verify: executed is False (never called connect)
+        assert outcome.data.executed is False
+
+        # Verify: connect was never called
+        assert not connect_called
+
+        # Verify: status is ok (exit 0)
+        assert outcome.status == "ok"

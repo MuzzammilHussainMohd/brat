@@ -22,9 +22,9 @@ class TestReplayDiverged:
         assert REPLAY_DIVERGED.code == "REPLAY_DIVERGED"
 
     def test_replay_diverged_exit_code(self) -> None:
-        """REPLAY_DIVERGED should have exit code 1 (internal)."""
-        assert REPLAY_DIVERGED.exit_code == ExitCode.INTERNAL
-        assert REPLAY_DIVERGED.exit_code == 1
+        """REPLAY_DIVERGED should have exit code 5 (target behaved differently)."""
+        assert REPLAY_DIVERGED.exit_code == ExitCode.TARGET
+        assert REPLAY_DIVERGED.exit_code == 5
 
     def test_replay_diverged_message(self) -> None:
         """REPLAY_DIVERGED should have descriptive message."""

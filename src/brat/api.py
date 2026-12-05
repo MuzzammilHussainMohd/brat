@@ -14,7 +14,14 @@ from typing import TYPE_CHECKING, Any, TypeVar
 from pydantic import BaseModel
 
 from .commands.base import CommandOutcome, get_command
+from .commands.base import list_commands as _list_commands
 from .model.envelope import Envelope, Status, ToolInfo
+
+
+def list_commands() -> list[str]:
+    """List all registered command names."""
+    return [cmd.name for cmd in _list_commands()]
+
 
 if TYPE_CHECKING:
     from .core.context import RunContext
@@ -71,20 +78,10 @@ async def run(
             finished_at=finished_at,
         )
 
-    except Exception as e:
-        finished_at = datetime.now(UTC)
-
-        return Envelope(
-            tool=ToolInfo(name="brat", version=_get_version()),
-            command=command_name,
-            run_id=ctx.run_id,
-            status=Status.ERROR,
-            data=None,
-            findings=[],
-            error={"code": "INTERNAL_ERROR", "message": str(e)},
-            started_at=started_at,
-            finished_at=finished_at,
-        )
+    except Exception:
+        # Re-raise exceptions - caller handles errors
+        # (Envelope requires data: T which can't be None)
+        raise
 
 
 def run_sync(

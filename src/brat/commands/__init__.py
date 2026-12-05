@@ -10,7 +10,10 @@ in commands/legacy/ until rewritten.
 """
 
 # Import command modules to register them
-from . import adapter  # noqa: F401
+from . import (
+    adapter,  # noqa: F401
+    legacy,  # noqa: F401
+)
 from .base import (
     Command,
     CommandOutcome,

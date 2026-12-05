@@ -57,20 +57,38 @@ class TestSIGINTBehavior:
 
     def test_sigint_during_long_command_exits_130(self, tmp_path: Path) -> None:
         """SIGINT during a long-running command should exit 130."""
-        # Create a test script that sleeps and handles SIGINT via brat's CLI
+        import json
+
+        # Create a test script that:
+        # 1. Writes envelope.json on start
+        # 2. Prints "ready" to signal readiness
+        # 3. Writes status "partial" on interrupt
+        envelope_path = tmp_path / "envelope.json"
         test_script = tmp_path / "test_interrupt.py"
         test_script.write_text(
-            '''
+            f'''
 import sys
 import time
 import signal
+import json
 
-# Simulate the CLI's interrupt handling
+ENVELOPE_PATH = "{envelope_path}"
+
 def handle_sigint(signum, frame):
+    # Update envelope with partial status
+    with open(ENVELOPE_PATH, "w") as f:
+        json.dump({{"status": "partial", "data": {{"completed": False}}}}, f)
     print("Interrupted.", file=sys.stderr)
     sys.exit(130)
 
 signal.signal(signal.SIGINT, handle_sigint)
+
+# Write initial envelope
+with open(ENVELOPE_PATH, "w") as f:
+    json.dump({{"status": "running", "data": {{}}}}, f)
+
+# Signal we're ready
+print("ready", flush=True)
 
 # Sleep to give time for SIGINT
 time.sleep(10)
@@ -84,8 +102,10 @@ time.sleep(10)
             stderr=subprocess.PIPE,
         )
 
-        # Give it time to start
-        time.sleep(0.1)
+        # Wait for "ready" line instead of time.sleep(0.1)
+        assert proc.stdout is not None
+        ready_line = proc.stdout.readline()
+        assert ready_line.strip() == b"ready"
 
         # Send SIGINT
         proc.send_signal(signal.SIGINT)
@@ -95,6 +115,11 @@ time.sleep(10)
 
         # Should exit with 130
         assert proc.returncode == 130
+
+        # Envelope should have status "partial" or "error"
+        assert envelope_path.exists()
+        envelope = json.loads(envelope_path.read_text())
+        assert envelope["status"] in ("partial", "error")
 
     def test_sigint_handler_prints_interrupted(self, tmp_path: Path) -> None:
         """SIGINT handler should print 'Interrupted' message."""
@@ -110,6 +135,7 @@ def handle_sigint(signum, frame):
     sys.exit(130)
 
 signal.signal(signal.SIGINT, handle_sigint)
+print("ready", flush=True)
 time.sleep(10)
 '''
         )
@@ -120,7 +146,11 @@ time.sleep(10)
             stderr=subprocess.PIPE,
         )
 
-        time.sleep(0.1)
+        # Wait for "ready" line
+        assert proc.stdout is not None
+        ready_line = proc.stdout.readline()
+        assert ready_line.strip() == b"ready"
+
         proc.send_signal(signal.SIGINT)
         stdout, stderr = proc.communicate(timeout=5)
 

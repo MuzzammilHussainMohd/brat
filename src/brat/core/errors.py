@@ -203,7 +203,7 @@ OUT_OF_SCOPE = SafetyError(
 REPLAY_DIVERGED = BratError(
     code="REPLAY_DIVERGED",
     message="Replay diverged from recorded session",
-    exit_code=ExitCode.INTERNAL,
+    exit_code=ExitCode.TARGET,
 )
 
 INTERNAL_ERROR = BratError(

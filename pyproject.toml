@@ -42,8 +42,8 @@ peripheral = ["bless>=0.3.0"]
 learn = [
     "anthropic>=2.4",
     "jsonschema>=4.18",
+    "androguard==4.1.4",
 ]
-evidence = ["androguard==4.1.4"]
 dev = [
     "pytest>=8.0",
     "pytest-asyncio>=0.23",
@@ -55,7 +55,7 @@ dev = [
     "types-toml",
 ]
 all = [
-    "brat-ble[peripheral,learn,evidence,dev]",
+    "brat-ble[peripheral,learn,dev]",
 ]
 
 [project.scripts]
@@ -227,6 +227,19 @@ ignore_imports = [
     "brat.commands.posture -> bleak",
     "brat.commands.posture -> brat.core.ble",
     "brat.commands.scan -> brat.core.ble",
+    # Legacy command wrappers use TYPE_CHECKING for RunContext
+    "brat.commands.legacy.doctor -> brat.core.context",
+    "brat.commands.legacy.scan -> brat.core.context",
+    "brat.commands.legacy.enumerate -> brat.core.context",
+    "brat.commands.legacy.posture -> brat.core.context",
+    "brat.commands.legacy.clone -> brat.core.context",
+    "brat.commands.legacy.impersonate -> brat.core.context",
+    "brat.commands.legacy.inject -> brat.core.context",
+    "brat.commands.legacy.drive -> brat.core.context",
+    "brat.commands.legacy.profiles -> brat.core.context",
+    "brat.commands.legacy.protocol -> brat.core.context",
+    "brat.commands.legacy.score -> brat.core.context",
+    "brat.commands.legacy.learn -> brat.core.context",
 ]
 
 [[tool.importlinter.contracts]]

@@ -568,6 +568,11 @@ def cli() -> None:
     # Build CLI commands from registry
     _build_cli_commands()
 
+    # Register legacy command shims (call through registry)
+    from .legacy import register_legacy_commands
+
+    register_legacy_commands(app)
+
     try:
         app()
     except BratError as e:

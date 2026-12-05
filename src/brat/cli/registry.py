@@ -66,18 +66,210 @@ def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -
 
 
 def doctor_cmd() -> None:
-    """Check adapter, BlueZ, and peripheral-mode readiness."""
-    envelope = _run_command("doctor", EmptyRequest())
+    """Check environment, adapters, tier, and command readiness.
 
+    Outputs per SPEC-00 §7.4:
+    - Environment: kernel, BlueZ, Python, bleak/bumble/bless versions
+    - Adapters: list with relay capability checks
+    - Problems: §7.2 codes + hints
+    - Tier: 0/1/2 based on hardware
+    - Ready-for: commands with blocked items showing uv sync hint
+    """
+    from ..commands.doctor import run_checks
+    from ..hw import assess_tier, discover_adapters
+    from .voice import (
+        ACCENT,
+        DIM,
+        DOCTOR_ALL_GOOD,
+        DOCTOR_NO_ADAPTERS,
+        DOCTOR_PROBLEMS,
+        ERROR,
+        SUCCESS,
+        WARNING,
+        banner_text,
+        quip,
+        should_show_attitude,
+        should_show_banner,
+    )
+
+    # Run the full doctor checks
+    checks, dbus_adapters = asyncio.run(run_checks())
+
+    # Also get our adapter info and tier
+    adapters = asyncio.run(discover_adapters())
+    tier_info = assess_tier(adapters)
+
+    # Build environment info
+    import platform
+    import sys as _sys
+
+    env_info = {
+        "kernel": f"{platform.system()} {platform.release()}",
+        "python": _sys.version.split()[0],
+    }
+
+    # Get library versions
+    try:
+        from importlib.metadata import version
+
+        env_info["bleak"] = version("bleak")
+    except Exception:
+        env_info["bleak"] = "not installed"
+
+    try:
+        from importlib.metadata import version
+
+        env_info["bumble"] = version("bumble")
+    except Exception:
+        env_info["bumble"] = "not installed"
+
+    try:
+        from importlib.metadata import version
+
+        env_info["bless"] = version("bless")
+    except Exception:
+        env_info["bless"] = "not installed"
+
+    # Get BlueZ version
+    for c in checks:
+        if c.name == "bluez" and c.ok:
+            env_info["bluez"] = c.detail
+
+    # Build problems list
+    problems = []
+    for c in checks:
+        if not c.ok and not c.warn:
+            problems.append(
+                {"code": c.name.upper().replace("-", "_"), "message": c.detail, "hint": c.fix}
+            )
+
+    # Build ready-for list from tier assessment
+    ready_for = []
+    for cmd_ready in tier_info.ready_for:
+        ready_for.append(
+            {
+                "command": cmd_ready.command,
+                "ready": cmd_ready.ready,
+                "blocked_by": cmd_ready.blocked_by,
+            }
+        )
+
+    # Build relay checks for JSON output
+    relay_checks_data: list[dict[str, str | int | bool | None]] = []
+    for rc in tier_info.relay_checks:
+        relay_checks_data.append(
+            {
+                "name": rc.name,
+                "value": rc.value,
+                "source": rc.source,
+                "supports_relay": rc.supports_relay,
+            }
+        )
+
+    # JSON output
     if state.output.is_json:
-        state.output.print_envelope(envelope)
+        import json
+
+        output = {
+            "environment": env_info,
+            "adapters": [a.model_dump() for a in adapters],
+            "problems": problems,
+            "tier": tier_info.tier.value,
+            "ready_for": ready_for,
+            "relay_checks": relay_checks_data,
+            "single_adapter_relay": tier_info.single_adapter_relay,
+        }
+        state.output.console.print(json.dumps(output, indent=2, default=str))
+        return
+
+    # Text output
+    console = state.output.console
+    plain = state.output.plain
+
+    # Banner (only on TTY for doctor)
+    if should_show_banner():
+        from .. import __version__
+
+        console.print(banner_text(__version__))
+        console.print()
+
+    # Environment section
+    console.print(f"[{ACCENT}]ENVIRONMENT[/{ACCENT}]" if not plain else "ENVIRONMENT")
+    console.print(f"  Kernel:  {env_info['kernel']}")
+    console.print(f"  Python:  {env_info['python']}")
+    console.print(f"  BlueZ:   {env_info.get('bluez', 'unknown')}")
+    console.print(f"  bleak:   {env_info['bleak']}")
+    console.print(f"  bumble:  {env_info['bumble']}")
+    bless_status = env_info["bless"]
+    if bless_status == "not installed":
+        console.print(f"  bless:   [{DIM}]{bless_status}[/{DIM}]" if not plain else f"  bless:   {bless_status} (info: run uv sync --extra peripheral)")
     else:
-        data = envelope.data
-        if data:
-            state.output.info(f"Verdict: {data.verdict}")
-            for check in data.checks:
-                status = "OK" if check.get("ok") else "FAIL"
-                state.output.console.print(f"  [{status}] {check.get('name')}")
+        console.print(f"  bless:   {bless_status}")
+    console.print()
+
+    # Adapters section
+    console.print(f"[{ACCENT}]ADAPTERS[/{ACCENT}]" if not plain else "ADAPTERS")
+    if not adapters:
+        attitude = f" [{DIM}]{quip(DOCTOR_NO_ADAPTERS)}[/{DIM}]" if should_show_attitude() else ""
+        console.print(f"  [{WARNING}]No adapters found[/{WARNING}]{attitude}" if not plain else "  No adapters found")
+    else:
+        for a in adapters:
+            addr = a.address.value if a.address else "none"
+            powered = f"[{SUCCESS}]on[/{SUCCESS}]" if a.powered else f"[{DIM}]off[/{DIM}]"
+            if plain:
+                powered = "on" if a.powered else "off"
+            console.print(f"  {a.index}: {addr} ({a.bus}) powered={powered} stable_id={a.stable_id}")
+    console.print()
+
+    # Problems section
+    console.print(f"[{ACCENT}]PROBLEMS[/{ACCENT}]" if not plain else "PROBLEMS")
+    if not problems:
+        console.print(f"  [{SUCCESS}]None[/{SUCCESS}]" if not plain else "  None")
+    else:
+        for p in problems:
+            console.print(f"  [{ERROR}]{p['code']}[/{ERROR}]: {p['message']}" if not plain else f"  {p['code']}: {p['message']}")
+            if p["hint"]:
+                console.print(f"    [{DIM}]hint:[/{DIM}] {p['hint']}" if not plain else f"    hint: {p['hint']}")
+    console.print()
+
+    # Tier section
+    tier_val = tier_info.tier.value
+    console.print(f"[{ACCENT}]TIER[/{ACCENT}]" if not plain else "TIER")
+    tier_color = SUCCESS if tier_val >= 1 else WARNING
+    console.print(f"  [{tier_color}]Tier {tier_val}[/{tier_color}]" if not plain else f"  Tier {tier_val}")
+    if tier_info.issues:
+        for issue in tier_info.issues:
+            console.print(f"    [{DIM}]{issue}[/{DIM}]" if not plain else f"    {issue}")
+    console.print()
+
+    # Ready-for section
+    console.print(f"[{ACCENT}]READY FOR[/{ACCENT}]" if not plain else "READY FOR")
+    for rf in ready_for:
+        if rf["ready"]:
+            console.print(f"  [{SUCCESS}]ready[/{SUCCESS}]   {rf['command']}" if not plain else f"  ready   {rf['command']}")
+        else:
+            blocked = rf["blocked_by"] or "unknown"
+            console.print(f"  [{WARNING}]blocked[/{WARNING}] {rf['command']} [{DIM}]({blocked})[/{DIM}]" if not plain else f"  blocked {rf['command']} ({blocked})")
+    console.print()
+
+    # Relay checks section
+    console.print(f"[{ACCENT}]RELAY CHECKS[/{ACCENT}]" if not plain else "RELAY CHECKS")
+    console.print(f"  Single-adapter relay: {tier_info.single_adapter_relay}")
+    if tier_info.relay_reason:
+        console.print(f"    [{DIM}]{tier_info.relay_reason}[/{DIM}]" if not plain else f"    {tier_info.relay_reason}")
+    for rcheck in relay_checks_data[:4]:  # Show first 4 checks
+        val_str = str(rcheck["value"]) if rcheck["value"] is not None else "unknown"
+        console.print(f"    {rcheck['name']}: {val_str}")
+        console.print(f"      [{DIM}]source: {rcheck['source']}[/{DIM}]" if not plain else f"      source: {rcheck['source']}")
+    console.print()
+
+    # Summary with attitude
+    all_good = not problems and tier_val >= 1
+    if should_show_attitude():
+        if all_good:
+            console.print(f"[{SUCCESS}]{quip(DOCTOR_ALL_GOOD)}[/{SUCCESS}]")
+        else:
+            console.print(f"[{WARNING}]{quip(DOCTOR_PROBLEMS)}[/{WARNING}]")
 
 
 def scan_cmd(

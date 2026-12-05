@@ -1,4 +1,4 @@
-"""Hardware module for adapter discovery and diagnostics."""
+"""Hardware module for adapter discovery, diagnostics, and setup."""
 
 from .adapters import (
     discover_adapters,
@@ -11,6 +11,30 @@ from .doctor import (
     DiagnosticsReport,
     run_diagnostics,
 )
+from .mgmt import (
+    MgmtResult,
+    btmgmt_info,
+    btmgmt_le,
+    btmgmt_name,
+    btmgmt_power,
+    btmgmt_static_addr,
+    is_btmgmt_available,
+    parse_btmgmt_info,
+)
+from .setup import (
+    SetupResult,
+    check_setup_needed,
+    generate_static_addr,
+    setup_adapter,
+)
+from .tiers import (
+    KNOWN_USB_DEVICES,
+    Tier,
+    TierAssessment,
+    apply_quirks,
+    assess_tier,
+    get_chipset_name,
+)
 
 __all__ = [
     # Adapter discovery
@@ -22,4 +46,25 @@ __all__ = [
     "DiagnosticsReport",
     "CheckResult",
     "CheckStatus",
+    # Management
+    "MgmtResult",
+    "btmgmt_info",
+    "btmgmt_power",
+    "btmgmt_static_addr",
+    "btmgmt_le",
+    "btmgmt_name",
+    "is_btmgmt_available",
+    "parse_btmgmt_info",
+    # Setup
+    "SetupResult",
+    "setup_adapter",
+    "check_setup_needed",
+    "generate_static_addr",
+    # Tiers
+    "Tier",
+    "TierAssessment",
+    "assess_tier",
+    "apply_quirks",
+    "get_chipset_name",
+    "KNOWN_USB_DEVICES",
 ]

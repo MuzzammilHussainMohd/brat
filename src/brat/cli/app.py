@@ -423,6 +423,86 @@ def _build_cli_commands() -> None:
 
         state.output.console.print(table)
 
+    # Build adapter.setup command
+    @adapter_app.command("setup")
+    def adapter_setup_cli(
+        adapter_id: Annotated[
+            str | None,
+            typer.Argument(help="Adapter index (hci0) or stable_id, or omit for all"),
+        ] = None,
+        force: Annotated[
+            bool,
+            typer.Option("--force", "-f", help="Force reconfiguration even if already configured"),
+        ] = False,
+    ) -> None:
+        """Setup adapter(s) for BRAT use.
+
+        Configures adapters that need setup (e.g., Zephyr dongles with zero address).
+        This command is idempotent - running it twice produces no changes.
+
+        Uses btmgmt static-addr for address assignment (not raw HCI).
+        """
+        from ..hw import discover_adapters, setup_adapter
+        from ..hw.setup import check_setup_needed
+
+        with state.output.status("Discovering adapters..."):
+            adapters = run_async(discover_adapters())
+
+        if not adapters:
+            state.output.error("No adapters found", hint="Plug in a USB BLE adapter")
+            sys.exit(ExitCode.ADAPTER)
+
+        # Filter to specific adapter if requested
+        if adapter_id:
+            adapters = [a for a in adapters if a.index == adapter_id or a.stable_id == adapter_id]
+            if not adapters:
+                state.output.error(
+                    f"Adapter not found: {adapter_id}", hint="Run: brat adapter list"
+                )
+                sys.exit(ExitCode.TARGET)
+
+        # Check which need setup
+        to_setup = []
+        for adapter in adapters:
+            needs, reason = check_setup_needed(adapter)
+            if needs or force:
+                to_setup.append((adapter, reason))
+
+        if not to_setup:
+            state.output.info("All adapters already configured correctly")
+            return
+
+        # Setup each adapter
+        results = []
+        for adapter, reason in to_setup:
+            if not force:
+                state.output.info(f"{adapter.index}: {reason}")
+            with state.output.status(f"Setting up {adapter.index}..."):
+                result = setup_adapter(adapter, force=force)
+            results.append(result)
+
+            if result.success:
+                if result.changed:
+                    state.output.info(f"  {result.message}")
+                else:
+                    state.output.info(f"  {result.message}")
+            else:
+                state.output.error(f"  Failed: {result.message}")
+                for err in result.errors:
+                    state.output.error(f"    {err}")
+
+        # Summary
+        changed = sum(1 for r in results if r.changed)
+        failed = sum(1 for r in results if not r.success)
+
+        if failed:
+            state.output.error(f"Setup failed for {failed} adapter(s)")
+            sys.exit(ExitCode.ADAPTER)
+        elif changed:
+            state.output.info(f"Setup complete: {changed} adapter(s) configured")
+        else:
+            state.output.info("No changes needed")
+
     # Build schema command
     @app.command("schema")
     def schema_cli(

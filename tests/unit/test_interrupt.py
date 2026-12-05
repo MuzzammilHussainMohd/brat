@@ -5,14 +5,10 @@ Verifies:
 - Exit code 130 matches ExitCode.INTERRUPTED
 """
 
-import os
 import signal
 import subprocess
 import sys
-import time
 from pathlib import Path
-
-import pytest
 
 from brat.core.errors import ExitCode
 
@@ -49,7 +45,7 @@ class TestKeyboardInterruptHandling:
     def test_exit_code_calculation(self) -> None:
         """Exit code 130 = 128 + SIGINT (2)."""
         expected = 128 + signal.SIGINT
-        assert ExitCode.INTERRUPTED == expected
+        assert expected == ExitCode.INTERRUPTED
 
 
 class TestSIGINTBehavior:
@@ -125,7 +121,7 @@ time.sleep(10)
         """SIGINT handler should print 'Interrupted' message."""
         test_script = tmp_path / "test_interrupt_msg.py"
         test_script.write_text(
-            '''
+            """
 import sys
 import time
 import signal
@@ -137,7 +133,7 @@ def handle_sigint(signum, frame):
 signal.signal(signal.SIGINT, handle_sigint)
 print("ready", flush=True)
 time.sleep(10)
-'''
+"""
         )
 
         proc = subprocess.Popen(

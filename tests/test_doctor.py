@@ -17,10 +17,10 @@ from brat.commands.doctor import _is_zephyr_hci, _peripheral_verdict
 # As reported for the nRF52840 dongle running Zephyr hci_usb.
 ZEPHYR = {
     "name": "hci0",
-    "address": "F6:EC:34:1D:3C:F0",          # BlueZ invented this
+    "address": "F6:EC:34:1D:3C:F0",  # BlueZ invented this
     "controller_address": "00:00:00:00:00:00",  # what the chip actually has
     "address_type": "random",
-    "manufacturer": 1521,                     # Zephyr Project
+    "manufacturer": 1521,  # Zephyr Project
     "modalias": "",
     "powered": True,
     "can_advertise": True,
@@ -102,8 +102,14 @@ def test_a_synthesized_bluez_address_does_not_mask_a_zero_controller_address():
     assert _peripheral_verdict(ZEPHYR).startswith("no")
 
 
-def _checks_for(adapters):
-    """Run the real check pipeline over a fixed adapter list, keyed by name."""
+def _checks_for(adapters, *, include_bless=False):
+    """Run the real check pipeline over a fixed adapter list, keyed by name.
+
+    Args:
+        adapters: List of adapter dicts to simulate
+        include_bless: If False (default), filter out 'bless' from results since
+                       these tests focus on adapter state, not dependency checks
+    """
     import asyncio
 
     from brat.commands import doctor as mod
@@ -130,7 +136,11 @@ def _checks_for(adapters):
     finally:
         mod._bluez_adapters = original
         mod._run = original_run
-    return {c.name: c for c in checks}
+
+    result = {c.name: c for c in checks}
+    if not include_bless and "bless" in result:
+        del result["bless"]
+    return result
 
 
 def _blocked(checks, command):

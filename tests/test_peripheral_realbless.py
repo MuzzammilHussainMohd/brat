@@ -186,9 +186,7 @@ def test_the_adapter_argument_is_honoured(profile, console, monkeypatch):
     so every test went down the no-adapter path.
     """
     _, adapter = install(monkeypatch)
-    peripheral = RoguePeripheral(
-        profile=profile, console=console, quiet=True, adapter="hci1"
-    )
+    peripheral = RoguePeripheral(profile=profile, console=console, quiet=True, adapter="hci1")
     run(peripheral, stop=False)
 
     assert peripheral._server._adapter == "hci1"
@@ -271,9 +269,7 @@ def test_a_failure_that_cannot_be_recovered_explains_itself(profile, console, mo
     install(monkeypatch, adapter)
 
     peripheral = RoguePeripheral(profile=profile, console=console, quiet=True)
-    monkeypatch.setattr(
-        peripheral, "_recover_adapter", lambda: (False, "needs root")
-    )
+    monkeypatch.setattr(peripheral, "_recover_adapter", lambda: (False, "needs root"))
 
     async def scenario():
         await peripheral.build()

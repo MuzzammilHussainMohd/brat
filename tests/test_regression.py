@@ -60,9 +60,7 @@ def test_glucosense_is_still_a_v1_profile(glucosense):
 def test_glucosense_frames_and_replies_are_unchanged(glucosense, cmd):
     payload, request_hex, replies = GLUCOSENSE_GOLDEN[cmd]
     engine = glucosense.protocol
-    request = engine.codec.build(
-        {"cmd": cmd, "payload": bytes.fromhex(payload), "direction": 0}
-    )
+    request = engine.codec.build({"cmd": cmd, "payload": bytes.fromhex(payload), "direction": 0})
     assert request.hex() == request_hex
 
     frame = engine.decode(request)
@@ -104,7 +102,18 @@ def test_profile_round_trip_is_lossless(glucosense, tmp_path):
         ["score", "a.yaml", "b.yaml"],
         ["learn", "evidence", "app.apk", "-d", "out"],
         ["learn", "score-evidence", "out", "truth.yaml", "--mapping", "mapping.txt"],
-        ["learn", "run", "--slug", "x", "--evidence", "ev", "--trace", "t.jsonl", "--exchange", "ex"],
+        [
+            "learn",
+            "run",
+            "--slug",
+            "x",
+            "--evidence",
+            "ev",
+            "--trace",
+            "t.jsonl",
+            "--exchange",
+            "ex",
+        ],
     ],
 )
 def test_existing_command_lines_still_parse(argv):

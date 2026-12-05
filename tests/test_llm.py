@@ -40,15 +40,22 @@ class FakeBackend:
     def call(self, system, user, schema, schema_name):
         self.prompts.append(user)
         return BackendResponse(
-            text=self.texts.pop(0), stop_reason=self.stop, model_served="fake-1",
-            usage={"input_tokens": 100, "output_tokens": 20}, determinism={"seed_supported": False},
+            text=self.texts.pop(0),
+            stop_reason=self.stop,
+            model_served="fake-1",
+            usage={"input_tokens": 100, "output_tokens": 20},
+            determinism={"seed_supported": False},
         )
 
 
 @pytest.fixture
 def config():
-    return LLMConfig(provider="anthropic", model="claude-opus-5-5",
-                     price_input_per_mtok=4.0, price_output_per_mtok=20.0)
+    return LLMConfig(
+        provider="anthropic",
+        model="claude-opus-5-5",
+        price_input_per_mtok=4.0,
+        price_output_per_mtok=20.0,
+    )
 
 
 def test_valid_output_is_returned_cached_and_replayed(config, tmp_path):
@@ -58,7 +65,7 @@ def test_valid_output_is_returned_cached_and_replayed(config, tmp_path):
     assert result.data == {"cmd": 48, "name": "STATUS"}
     assert result.final.cost_usd == pytest.approx((100 * 4 + 20 * 20) / 1e6)
 
-    replay = LLMClient(config, cache=cache, backend=FakeBackend())    # would fail if called
+    replay = LLMClient(config, cache=cache, backend=FakeBackend())  # would fail if called
     again = replay.complete("t", "sys", "user", SCHEMA)
     assert again.data == result.data and again.final.cached
 
@@ -86,7 +93,7 @@ def test_cache_key_tracks_everything_that_changes_the_answer(config):
     assert request_hash(other_model, "s", "u", SCHEMA, 0) != base
     assert request_hash(config, "s", "u2", SCHEMA, 0) != base
     cheaper = LLMConfig(provider="anthropic", model="claude-opus-5-5", price_input_per_mtok=1.0)
-    assert request_hash(cheaper, "s", "u", SCHEMA, 0) == base      # price cannot change output
+    assert request_hash(cheaper, "s", "u", SCHEMA, 0) == base  # price cannot change output
 
 
 def test_invalid_output_is_retried_with_the_reason(config):
@@ -146,8 +153,13 @@ def _fake_anthropic(monkeypatch, stop="end_turn", fell_back=False):
             content=[SimpleNamespace(type="text", text='{"cmd": 1, "name": "a"}')],
             stop_reason=stop,
             model="claude-opus-4-8" if fell_back else "claude-opus-5-5",
-            usage=SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=0,
-                                  cache_creation_input_tokens=0, iterations=iterations),
+            usage=SimpleNamespace(
+                input_tokens=10,
+                output_tokens=5,
+                cache_read_input_tokens=0,
+                cache_creation_input_tokens=0,
+                iterations=iterations,
+            ),
             _request_id="req_1",
         )
 
@@ -166,7 +178,10 @@ def test_anthropic_request_shape(monkeypatch, config):
 
     calls = _fake_anthropic(monkeypatch)
     response = AnthropicBackend(config).call("sys", "user", SCHEMA, "result")
-    assert calls["output_config"] == {"format": {"type": "json_schema", "schema": SCHEMA}, "effort": "high"}
+    assert calls["output_config"] == {
+        "format": {"type": "json_schema", "schema": SCHEMA},
+        "effort": "high",
+    }
     assert calls["fallbacks"] == "default" and calls["betas"] == ["server-side-fallback-2026-07-01"]
     assert "temperature" not in calls and "seed" not in calls
     assert response.determinism["seed_supported"] is False
@@ -199,7 +214,9 @@ class _Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         body = json.loads(self.rfile.read(int(self.headers["Content-Length"])))
-        type(self).requests.append({"path": self.path, "auth": self.headers.get("Authorization"), "body": body})
+        type(self).requests.append(
+            {"path": self.path, "auth": self.headers.get("Authorization"), "body": body}
+        )
         if type(self).failures_left:
             type(self).failures_left -= 1
             self.send_response(503)
@@ -210,7 +227,9 @@ class _Handler(BaseHTTPRequestHandler):
             "id": "cmpl-1",
             "model": body["model"],
             "system_fingerprint": "fp_abc",
-            "choices": [{"message": {"content": '{"cmd": 2, "name": "b"}'}, "finish_reason": "stop"}],
+            "choices": [
+                {"message": {"content": '{"cmd": 2, "name": "b"}'}, "finish_reason": "stop"}
+            ],
             "usage": {"prompt_tokens": 7, "completion_tokens": 3},
         }
         data = json.dumps(payload).encode()
@@ -237,8 +256,14 @@ def server():
 
 def test_openai_compatible_round_trip(server, monkeypatch):
     monkeypatch.setenv("LOCAL_KEY", "sk-test")
-    config = LLMConfig(provider="openai_compatible", model="open-model", base_url=server,
-                       api_key_env="LOCAL_KEY", temperature=0.0, seed=42)
+    config = LLMConfig(
+        provider="openai_compatible",
+        model="open-model",
+        base_url=server,
+        api_key_env="LOCAL_KEY",
+        temperature=0.0,
+        seed=42,
+    )
     result = LLMClient(config).complete("t", "sys", "user", SCHEMA, schema_name="msg")
     sent = _Handler.requests[0]
     assert sent["path"] == "/v1/chat/completions" and sent["auth"] == "Bearer sk-test"
@@ -274,11 +299,21 @@ def test_openai_compatible_reports_http_errors(server, monkeypatch):
 def test_run_folder_records_inputs_calls_and_totals(tmp_path, config):
     evidence = tmp_path / "trace.jsonl"
     evidence.write_text("{}\n")
-    run = Run(tmp_path / "runs", "glucosense", {"llm": config.identity()}, {"trace": evidence}, run_index=2)
-    client = LLMClient(config, cache=ResponseCache(tmp_path / "cache"),
-                       backend=FakeBackend('{"cmd": 1, "name": "a"}'), log=run.log_call)
+    run = Run(
+        tmp_path / "runs",
+        "glucosense",
+        {"llm": config.identity()},
+        {"trace": evidence},
+        run_index=2,
+    )
+    client = LLMClient(
+        config,
+        cache=ResponseCache(tmp_path / "cache"),
+        backend=FakeBackend('{"cmd": 1, "name": "a"}'),
+        log=run.log_call,
+    )
     client.complete("t", "s", "u", SCHEMA)
-    client.complete("t", "s", "u", SCHEMA)          # cache hit: logged, not billed
+    client.complete("t", "s", "u", SCHEMA)  # cache hit: logged, not billed
     run.finish()
 
     manifest = json.loads((run.dir / "manifest.json").read_text())
@@ -288,12 +323,14 @@ def test_run_folder_records_inputs_calls_and_totals(tmp_path, config):
     assert manifest["totals"]["input_tokens"] == 100
     assert manifest["totals"]["cost_usd"] == pytest.approx(0.0008)
     lines = (run.dir / "llm_calls.jsonl").read_text().splitlines()
-    assert [json.loads(l)["cached"] for l in lines] == [False, True]
+    assert [json.loads(line)["cached"] for line in lines] == [False, True]
 
 
 def test_unknown_price_makes_total_cost_unknown(tmp_path):
     config = LLMConfig(provider="anthropic", model="m")
     run = Run(tmp_path, "x", {})
-    LLMClient(config, backend=FakeBackend('{"cmd": 1, "name": "a"}'), log=run.log_call).complete("t", "s", "u", SCHEMA)
+    LLMClient(config, backend=FakeBackend('{"cmd": 1, "name": "a"}'), log=run.log_call).complete(
+        "t", "s", "u", SCHEMA
+    )
     run.finish()
     assert json.loads((run.dir / "manifest.json").read_text())["totals"]["cost_usd"] is None

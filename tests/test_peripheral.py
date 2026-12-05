@@ -30,8 +30,8 @@ from brat.core.profile import (
 )
 
 NUS_SERVICE = "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
-NUS_TX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"   # central writes here
-NUS_RX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"   # peripheral notifies here
+NUS_TX = "6e400002-b5a3-f393-e0a9-e50e24dcca9e"  # central writes here
+NUS_RX = "6e400003-b5a3-f393-e0a9-e50e24dcca9e"  # peripheral notifies here
 
 pytest.importorskip("bless", reason="peripheral mode requires bless")
 
@@ -74,16 +74,12 @@ def test_property_strings_map_to_bless_flags():
 
 def test_underscore_and_hyphen_spellings_both_accepted():
     hyphen, *_ = build_properties(["write-without-response"], GATTCharacteristicProperties)
-    underscore, *_ = build_properties(
-        ["write_without_response"], GATTCharacteristicProperties
-    )
+    underscore, *_ = build_properties(["write_without_response"], GATTCharacteristicProperties)
     assert hyphen == underscore
 
 
 def test_unknown_properties_reported_not_raised():
-    flags, unknown, _ = build_properties(
-        ["read", "telepathy"], GATTCharacteristicProperties
-    )
+    flags, unknown, _ = build_properties(["read", "telepathy"], GATTCharacteristicProperties)
     assert unknown == ["telepathy"]
     assert flags & GATTCharacteristicProperties.read
 
@@ -105,9 +101,7 @@ def test_permissions_mirror_the_cloned_device(profile):
     assert not perms & GATTAttributePermissions.write_encryption_required
 
     nus_tx = profile.characteristic("6e400003-b5a3-f393-e0a9-e50e24dcca9e")
-    assert build_permissions(nus_tx, GATTAttributePermissions) & (
-        GATTAttributePermissions.readable
-    )
+    assert build_permissions(nus_tx, GATTAttributePermissions) & (GATTAttributePermissions.readable)
 
 
 # ---------------------------------------------------------------------------
@@ -214,7 +208,12 @@ def peripheral(profile, console, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     return RoguePeripheral(profile=profile, console=console, quiet=True)
 
@@ -300,7 +299,12 @@ def test_read_reply_is_tagged_and_marks_connected_even_when_quiet(profile, conso
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True)
     asyncio.run(rogue.build())
@@ -329,9 +333,7 @@ def test_emulation_responses_are_sent_on_notify_channel(peripheral, profile):
         await peripheral.build()
         engine = profile.protocol
         payload = b"IDENT001" + bytes.fromhex("69C1B4B0") + bytes.fromhex("014A")
-        frame = engine.decode(
-            engine.codec.build({"direction": 0, "cmd": 0xA3, "payload": payload})
-        )
+        frame = engine.decode(engine.codec.build({"direction": 0, "cmd": 0xA3, "payload": payload}))
         # Zero out the profile's delays so the test does not sleep.
         for rule in engine.rules:
             for response in rule.responses:
@@ -391,7 +393,12 @@ def test_response_channel_prefers_same_service(monkeypatch, console, tmp_path):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     monkeypatch.chdir(tmp_path)
     profile = load_profile("example_nus_device")
@@ -456,9 +463,16 @@ def test_profile_without_protocol_still_serves(monkeypatch, console):  # noqa: D
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
-    profile = Profile.load(Path(brat.__file__).resolve().parent / "profiles" / "example_wearable.yaml")
+    profile = Profile.load(
+        Path(brat.__file__).resolve().parent / "profiles" / "example_wearable.yaml"
+    )
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True)
     asyncio.run(rogue.build())
 
@@ -486,17 +500,13 @@ def _duplicate_uuid_profile() -> Profile:
             ServiceSpec(
                 uuid="abcd1111-0000-1000-8000-00805f9b34fb",
                 characteristics=[
-                    CharacteristicSpec(
-                        uuid=shared_char_uuid, properties=["write", "notify"]
-                    )
+                    CharacteristicSpec(uuid=shared_char_uuid, properties=["write", "notify"])
                 ],
             ),
             ServiceSpec(
                 uuid="abcd2222-0000-1000-8000-00805f9b34fb",
                 characteristics=[
-                    CharacteristicSpec(
-                        uuid=shared_char_uuid, properties=["write", "notify"]
-                    )
+                    CharacteristicSpec(uuid=shared_char_uuid, properties=["write", "notify"])
                 ],
             ),
         ],
@@ -510,7 +520,12 @@ def dup_peripheral(console, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     return RoguePeripheral(profile=_duplicate_uuid_profile(), console=console, quiet=True)
 
@@ -557,8 +572,12 @@ def test_concurrent_notify_calls_do_not_interleave(peripheral):
 
     async def scenario():
         results = await asyncio.gather(
-            peripheral.notify(b"\x01" * 20, uuid="6e400003-b5a3-f393-e0a9-e50e24dcca9e", label="first"),
-            peripheral.notify(b"\x02" * 20, uuid="6e400003-b5a3-f393-e0a9-e50e24dcca9e", label="second"),
+            peripheral.notify(
+                b"\x01" * 20, uuid="6e400003-b5a3-f393-e0a9-e50e24dcca9e", label="first"
+            ),
+            peripheral.notify(
+                b"\x02" * 20, uuid="6e400003-b5a3-f393-e0a9-e50e24dcca9e", label="second"
+            ),
         )
         return results
 
@@ -596,7 +615,12 @@ def _profile_with_user_description(monkeypatch, console):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     profile = Profile(
         slug="desc_device",
@@ -631,7 +655,9 @@ def test_non_cccd_descriptor_is_served(console, monkeypatch):
     rogue = _profile_with_user_description(monkeypatch, console)
     asyncio.run(rogue.build())
 
-    served = [d for d in rogue._server.descriptors if d[2] == "00002901-0000-1000-8000-00805f9b34fb"]
+    served = [
+        d for d in rogue._server.descriptors if d[2] == "00002901-0000-1000-8000-00805f9b34fb"
+    ]
     assert len(served) == 1
     assert served[0][3] == bytes.fromhex("53656e736f72")
 
@@ -659,7 +685,12 @@ def test_characteristics_register_empty_so_reads_reach_the_handler(console, monk
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     profile = Profile(
         slug="valued_char",
@@ -719,7 +750,12 @@ def test_advertised_uuids_fall_back_to_first_served_service(console, monkeypatch
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     profile = Profile(
         slug="no_adv_block",
@@ -742,7 +778,12 @@ def test_oversized_advertised_uuid_set_is_dropped_with_a_warning(console, monkey
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     # Genuinely vendor-range UUIDs (16 bytes each on the wire). Note these
     # must NOT end in the SIG base suffix, or they are carried as 2/4-byte
@@ -776,16 +817,19 @@ def test_sig_uuids_are_costed_at_their_wire_width_not_128_bit(console, monkeypat
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     heart_rate = "0000180d-0000-1000-8000-00805f9b34fb"
     battery = "0000180f-0000-1000-8000-00805f9b34fb"
     profile = Profile(
         slug="two_sig_uuids",
         name="Two-SIG",
-        advertising=AdvertisingSpec(
-            local_name="Two-SIG", service_uuids=[heart_rate, battery]
-        ),
+        advertising=AdvertisingSpec(local_name="Two-SIG", service_uuids=[heart_rate, battery]),
         services=[ServiceSpec(uuid=heart_rate)],
     )
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True)
@@ -837,7 +881,12 @@ def test_response_exception_is_reported_not_swallowed(profile, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     # An explicit stream rather than capsys/capfd: Console binds its stream at
     # construction, so what it writes to is decided before pytest's capture
@@ -958,9 +1007,7 @@ def _profile_named(match_name, local_name=None, device_name="Device"):
         services=[
             ServiceSpec(
                 uuid="6e400001-b5a3-f393-e0a9-e50e24dcca9e",
-                characteristics=[
-                    CharacteristicSpec(uuid=NUS_RX, properties=["notify"])
-                ],
+                characteristics=[CharacteristicSpec(uuid=NUS_RX, properties=["notify"])],
             )
         ],
     )
@@ -976,7 +1023,9 @@ def test_match_name_glob_never_becomes_the_advertised_name(console):
 
 
 def test_advertising_local_name_wins_over_the_device_name(console):
-    profile = _profile_named("Device-*", local_name="Example-Device", device_name="Example NUS Device")
+    profile = _profile_named(
+        "Device-*", local_name="Example-Device", device_name="Example NUS Device"
+    )
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True)
     assert rogue.advertised_name == "Example-Device"
 
@@ -1005,7 +1054,12 @@ def test_adapter_is_passed_through_to_the_server(profile, console, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     rogue = RoguePeripheral(profile=profile, console=console, quiet=True, adapter="hci1")
     asyncio.run(rogue.build())
@@ -1032,9 +1086,7 @@ def test_every_mapped_property_survives_blesss_dbus_conversion():
     from brat.core.peripheral import _PROPERTY_MAP
 
     for name in _PROPERTY_MAP:
-        flags, unknown, unservable = build_properties(
-            [name], GATTCharacteristicProperties
-        )
+        flags, unknown, unservable = build_properties([name], GATTCharacteristicProperties)
         assert (unknown, unservable) == ([], []), f"{name} is mapped but not usable"
         flags_to_dbus(flags)  # must not raise
 
@@ -1058,7 +1110,12 @@ def test_a_profile_with_extended_properties_still_builds(console, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (FakeServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            FakeServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     profile = Profile(
         slug="ext",
@@ -1093,7 +1150,12 @@ def test_registration_failure_names_the_characteristic(console, monkeypatch):
     monkeypatch.setattr(
         mod,
         "_require_bless",
-        lambda: (ExplodingServer, GATTCharacteristicProperties, GATTAttributePermissions, GATTDescriptorProperties),
+        lambda: (
+            ExplodingServer,
+            GATTCharacteristicProperties,
+            GATTAttributePermissions,
+            GATTDescriptorProperties,
+        ),
     )
     profile = Profile(
         slug="x",
@@ -1258,8 +1320,8 @@ def test_summary_reports_a_client_that_connected_then_left(peripheral):
 
     peripheral._mark_disconnected("AA:BB:CC:DD:EE:FF")
 
-    assert peripheral.connected is False          # live state: gone
-    assert peripheral.ever_connected is True      # session record: it happened
+    assert peripheral.connected is False  # live state: gone
+    assert peripheral.ever_connected is True  # session record: it happened
     summary = peripheral.summary()
     assert summary["connected"] is True
     assert summary["connected_now"] is False

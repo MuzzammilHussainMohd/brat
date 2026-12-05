@@ -21,10 +21,9 @@ def _info(characteristics: list[dict]) -> dict:
 
 
 def test_credential_shaped_value_is_flagged_critical():
-    fake_jwt = (
-        "eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0."
-        "dGhpc2lzbm90YXJlYWxzaWc"
-    ).encode("ascii")
+    fake_jwt = ("eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dGhpc2lzbm90YXJlYWxzaWc").encode(
+        "ascii"
+    )
     report = Report(command="enum")
     _add_findings(
         report,

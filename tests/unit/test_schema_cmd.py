@@ -8,8 +8,6 @@ Verifies:
 
 import json
 
-import pytest
-
 from brat.commands.base import list_commands
 from brat.commands.schema import (
     get_command_schema,
@@ -70,16 +68,8 @@ class TestSchemaCommand:
         schema = get_command_schema("not.a.real.command")
         assert schema is None
 
-        # Verify that the CLI would exit 2 by checking the error type
-        try:
-            from brat.commands.schema import SchemaCommand, SchemaRequest
-            from brat.core.context import RunContext
-
-            # This should raise UsageError in the run method
-            # We test that UsageError has exit_code == 2
-            assert UsageError("TEST", "test").exit_code == ExitCode.USAGE
-        except ImportError:
-            pass
+        # Verify that UsageError has exit_code == 2
+        assert UsageError("TEST", "test").exit_code == ExitCode.USAGE
 
 
 class TestModelSchemas:

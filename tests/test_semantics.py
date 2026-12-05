@@ -72,12 +72,18 @@ def test_offsets_are_computed_and_round_trip():
 @pytest.mark.parametrize(
     "payload, error",
     [
-        ([{"name": "a", "type": "u16be", "offset": 0}, {"name": "b", "type": "u8", "offset": 1}], "overlap"),
+        (
+            [{"name": "a", "type": "u16be", "offset": 0}, {"name": "b", "type": "u8", "offset": 1}],
+            "overlap",
+        ),
         ([{"name": "a", "type": "bytes"}, {"name": "b", "type": "u8"}], "only the last field"),
         ([{"name": "a", "type": "u8"}, {"name": "a", "type": "u8"}], "duplicate"),
         ([{"name": "a", "type": "f64"}], "unknown type"),
         ([{"name": "a", "type": "u8", "length": 2}], "length only applies"),
-        ([{"name": "a", "type": "u8", "clinical": {"quantity": "x", "plausible_range": [5, 1]}}], "low < high"),
+        (
+            [{"name": "a", "type": "u8", "clinical": {"quantity": "x", "plausible_range": [5, 1]}}],
+            "low < high",
+        ),
         ([{"name": "a", "type": "u8", "provenance": {"confidence": 2}}], "0..1"),
     ],
 )
@@ -116,7 +122,7 @@ def test_reply_to_links_a_response_to_its_request():
     semantics = parse_semantics(truth.protocol_config)
     reply = semantics.reply_for(0x01)
     assert reply.cmd == 0x81 and reply.reply_to == 0x01
-    assert semantics.reply_for(0x30) is None                 # HISTORY answers with pushes
+    assert semantics.reply_for(0x30) is None  # HISTORY answers with pushes
     assert MessageSpec.from_dict(reply.to_dict()).reply_to == 0x01
 
 
@@ -126,11 +132,17 @@ def test_reply_to_is_only_for_responses():
 
 
 def test_gatt_native_messages_are_keyed_by_characteristic():
-    msg = MessageSpec.from_dict({
-        "uuid": "2A1C", "direction": "push", "name": "Temperature Measurement",
-        "payload": [{"name": "flags", "type": "u8", "semantic": "measurement_flags"},
-                    {"name": "temperature", "type": "float", "semantic": "body_temperature"}],
-    })
+    msg = MessageSpec.from_dict(
+        {
+            "uuid": "2A1C",
+            "direction": "push",
+            "name": "Temperature Measurement",
+            "payload": [
+                {"name": "flags", "type": "u8", "semantic": "measurement_flags"},
+                {"name": "temperature", "type": "float", "semantic": "body_temperature"},
+            ],
+        }
+    )
     assert msg.cmd is None and msg.uuid == "00002a1c-0000-1000-8000-00805f9b34fb"
     assert msg.key == ("00002a1c-0000-1000-8000-00805f9b34fb", "push")
     assert MessageSpec.from_dict(msg.to_dict()).key == msg.key

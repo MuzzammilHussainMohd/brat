@@ -124,7 +124,9 @@ def test_frame_ok_gates_the_protocol_command_finding():
     report = Report(command="impersonate")
     log = _FakeLog(
         [
-            LogEntry("00:00:01", "rx", "uuid", b"\x01\x02", decoded="(protocol error: x)", frame_ok=False),
+            LogEntry(
+                "00:00:01", "rx", "uuid", b"\x01\x02", decoded="(protocol error: x)", frame_ok=False
+            ),
         ]
     )
     peripheral = _FakePeripheral(connected=True, log=log)

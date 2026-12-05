@@ -1,0 +1,406 @@
+"""CLI commands generated from the command registry.
+
+SPEC-00 §5.1: Adding a command must not require editing cli/app.py.
+All registered commands are automatically available via brat.api.run().
+Typer commands here call through the registry for consistent behavior.
+"""
+
+from __future__ import annotations
+
+import asyncio
+from typing import TYPE_CHECKING, Annotated, Any
+
+import typer
+
+import brat.api as api
+from brat.commands.base import EmptyRequest
+from brat.core.context import RunContext
+
+from .app import state
+
+if TYPE_CHECKING:
+    from brat.model.envelope import Envelope
+
+
+def _run_command(name: str, request: Any) -> Envelope[Any]:
+    """Execute a command through the registry and return envelope."""
+    ctx = RunContext(
+        dry_run=state.dry_run,
+        allow_modify=state.allow_modify,
+    )
+    return asyncio.run(api.run(name, request, ctx))
+
+
+def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -> None:
+    """Output an envelope in the appropriate format."""
+    if state.output.is_json:
+        state.output.print_envelope(envelope)
+    elif text_summary:
+        state.output.info(text_summary)
+
+
+# =============================================================================
+# Top-level commands
+# =============================================================================
+
+
+def doctor_cmd() -> None:
+    """Check adapter, BlueZ, and peripheral-mode readiness."""
+    envelope = _run_command("doctor", EmptyRequest())
+
+    if state.output.is_json:
+        state.output.print_envelope(envelope)
+    else:
+        data = envelope.data
+        if data:
+            state.output.info(f"Verdict: {data.verdict}")
+            for check in data.checks:
+                status = "OK" if check.get("ok") else "FAIL"
+                state.output.console.print(f"  [{status}] {check.get('name')}")
+
+
+def scan_cmd(
+    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Scan duration")] = 8.0,
+    name: Annotated[str | None, typer.Option("--name", help="Filter by name")] = None,
+    address: Annotated[str | None, typer.Option("--address", help="Filter by address")] = None,
+    min_rssi: Annotated[int | None, typer.Option("--min-rssi", help="Min RSSI")] = None,
+    no_profiles: Annotated[bool, typer.Option("--no-profiles", help="Skip fingerprinting")] = False,
+) -> None:
+    """Passive discovery with profile fingerprinting."""
+    from brat.commands.legacy.scan import ScanRequest
+
+    req = ScanRequest(
+        timeout=timeout,
+        name=name,
+        address=address,
+        min_rssi=min_rssi,
+        no_profiles=no_profiles,
+        adapter=state.adapter,
+    )
+    envelope = _run_command("scan", req)
+    _output_envelope(envelope, f"Found {envelope.data.count} device(s)" if envelope.data else None)
+
+
+def enum_cmd(
+    address: Annotated[str, typer.Argument(help="Device address")],
+    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Connection timeout")] = 20.0,
+    read_values: Annotated[
+        bool, typer.Option("--read-values", help="Read characteristic values")
+    ] = False,
+) -> None:
+    """Enumerate services and characteristics of a device."""
+    from brat.commands.legacy.enumerate import EnumRequest
+
+    req = EnumRequest(
+        address=address, timeout=timeout, read_values=read_values, adapter=state.adapter
+    )
+    envelope = _run_command("enum", req)
+    _output_envelope(envelope)
+
+
+def posture_cmd(
+    address: Annotated[str, typer.Argument(help="Device address")],
+    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Timeout")] = 20.0,
+    profile: Annotated[str | None, typer.Option("-p", "--profile", help="Profile to use")] = None,
+    probe_writes: Annotated[
+        bool, typer.Option("--probe-writes", help="Test write behavior")
+    ] = False,
+) -> None:
+    """Assess security posture of a device."""
+    from brat.commands.legacy.posture import PostureRequest
+
+    req = PostureRequest(
+        address=address,
+        timeout=timeout,
+        profile=profile,
+        probe_writes=probe_writes,
+        adapter=state.adapter,
+    )
+    envelope = _run_command("posture", req)
+    _output_envelope(envelope)
+
+
+def clone_cmd(
+    address: Annotated[str, typer.Argument(help="Device address")],
+    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Timeout")] = 20.0,
+    output_file: Annotated[str | None, typer.Option("-o", "--output", help="Output file")] = None,
+    slug: Annotated[str | None, typer.Option("--slug", help="Profile slug")] = None,
+    name: Annotated[str | None, typer.Option("-n", "--name", help="Device name")] = None,
+) -> None:
+    """Clone a device's GATT profile."""
+    from brat.commands.legacy.clone import CloneRequest
+
+    req = CloneRequest(
+        address=address,
+        timeout=timeout,
+        output_file=output_file,
+        slug=slug,
+        name=name,
+        adapter=state.adapter,
+    )
+    envelope = _run_command("clone", req)
+    _output_envelope(envelope, "Clone complete" if envelope.status.value == "ok" else None)
+
+
+def impersonate_cmd(
+    profile: Annotated[str, typer.Argument(help="Profile to impersonate")],
+    name: Annotated[str | None, typer.Option("-n", "--name", help="Advertised name")] = None,
+    duration: Annotated[float | None, typer.Option("-d", "--duration", help="Duration")] = None,
+) -> None:
+    """Impersonate a device (requires --allow-modify)."""
+    from brat.commands.legacy.impersonate import ImpersonateRequest
+
+    req = ImpersonateRequest(profile=profile, name=name, duration=duration, adapter=state.adapter)
+    envelope = _run_command("impersonate", req)
+    _output_envelope(envelope)
+
+
+def inject_cmd(
+    profile: Annotated[str, typer.Argument(help="Profile to use")],
+    name: Annotated[str | None, typer.Option("-n", "--name", help="Advertised name")] = None,
+    on_cmd: Annotated[str | None, typer.Option("--on-cmd", help="Trigger on command")] = None,
+    inject: Annotated[str | None, typer.Option("--inject", help="Inject payload (hex)")] = None,
+    duration: Annotated[float | None, typer.Option("-d", "--duration", help="Duration")] = None,
+) -> None:
+    """Inject data into a device (requires --allow-modify)."""
+    from brat.commands.legacy.inject import InjectRequest
+
+    req = InjectRequest(
+        profile=profile,
+        name=name,
+        on_cmd=on_cmd,
+        inject=inject,
+        duration=duration,
+        adapter=state.adapter,
+    )
+    envelope = _run_command("inject", req)
+    _output_envelope(envelope)
+
+
+def drive_cmd(
+    profile: Annotated[str, typer.Argument(help="Profile to use")],
+    address: Annotated[str, typer.Argument(help="Device address")],
+    cmd: Annotated[str | None, typer.Option("-c", "--cmd", help="Command to send")] = None,
+    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Timeout")] = 20.0,
+) -> None:
+    """Drive a device using a profile (requires --allow-modify)."""
+    from brat.commands.legacy.drive import DriveRequest
+
+    req = DriveRequest(
+        profile=profile, address=address, cmd=cmd, timeout=timeout, adapter=state.adapter
+    )
+    envelope = _run_command("drive", req)
+    _output_envelope(envelope)
+
+
+def score_cmd(
+    inferred: Annotated[str, typer.Argument(help="Inferred profile")],
+    truth: Annotated[str, typer.Argument(help="Ground truth profile")],
+    trace: Annotated[str | None, typer.Option("--trace", help="Traffic trace file")] = None,
+) -> None:
+    """Score an inferred profile against ground truth."""
+    from brat.commands.legacy.score import ScoreRequest
+
+    req = ScoreRequest(inferred=inferred, truth=truth, trace=trace)
+    envelope = _run_command("score", req)
+    if envelope.data:
+        _output_envelope(envelope, f"Summary: {envelope.data.summary}")
+
+
+# =============================================================================
+# Protocol subcommand group
+# =============================================================================
+
+protocol_app = typer.Typer(name="protocol", help="Protocol analysis commands")
+
+
+@protocol_app.command("infer")
+def protocol_infer_cmd(
+    session_log: Annotated[str, typer.Argument(help="Session log file")],
+    name: Annotated[str, typer.Option("-n", "--name", help="Protocol name")] = "inferred",
+    min_frames: Annotated[int, typer.Option("--min-frames", help="Minimum frames")] = 3,
+    include_tx: Annotated[bool, typer.Option("--include-tx", help="Include TX frames")] = False,
+) -> None:
+    """Infer frame layout from a session log."""
+    from brat.commands.legacy.protocol import ProtocolInferRequest
+
+    req = ProtocolInferRequest(
+        session_log=session_log, name=name, min_frames=min_frames, include_tx=include_tx
+    )
+    envelope = _run_command("protocol.infer", req)
+    _output_envelope(envelope, "Protocol inferred" if envelope.data else None)
+
+
+@protocol_app.command("decode")
+def protocol_decode_cmd(
+    profile: Annotated[str, typer.Argument(help="Profile with protocol spec")],
+    session_log: Annotated[str | None, typer.Option("--session", help="Session log")] = None,
+    hex_frames: Annotated[
+        str | None, typer.Option("--hex", help="Comma-separated hex frames")
+    ] = None,
+    include_tx: Annotated[bool, typer.Option("--include-tx", help="Include TX frames")] = False,
+) -> None:
+    """Decode frames using a profile's protocol spec."""
+    from brat.commands.legacy.protocol import ProtocolDecodeRequest
+
+    frames = hex_frames.split(",") if hex_frames else None
+    req = ProtocolDecodeRequest(
+        profile=profile, session_log=session_log, hex_frames=frames, include_tx=include_tx
+    )
+    envelope = _run_command("protocol.decode", req)
+    if envelope.data:
+        _output_envelope(envelope, f"Decoded {len(envelope.data.frames)} frame(s)")
+
+
+@protocol_app.command("synth")
+def protocol_synth_cmd(
+    profile: Annotated[str, typer.Argument(help="Profile to synthesize from")],
+    sessions: Annotated[int, typer.Option("--sessions", help="Number of sessions")] = 3,
+    steps: Annotated[int, typer.Option("--steps", help="Steps per session")] = 12,
+    seed: Annotated[int, typer.Option("--seed", help="Random seed")] = 0,
+    out_dir: Annotated[str | None, typer.Option("-o", "--out-dir", help="Output dir")] = None,
+) -> None:
+    """Synthesize traffic from a profile."""
+    from brat.commands.legacy.protocol import ProtocolSynthRequest
+
+    req = ProtocolSynthRequest(
+        profile=profile, sessions=sessions, steps=steps, seed=seed, out_dir=out_dir
+    )
+    envelope = _run_command("protocol.synth", req)
+    _output_envelope(envelope, "Traffic synthesized" if envelope.data else None)
+
+
+# =============================================================================
+# Profiles subcommand group
+# =============================================================================
+
+profiles_app = typer.Typer(name="profiles", help="Profile management commands")
+
+
+@profiles_app.command("list")
+def profiles_list_cmd() -> None:
+    """List discoverable profiles."""
+    envelope = _run_command("profiles.list", EmptyRequest())
+    if state.output.is_json:
+        state.output.print_envelope(envelope)
+    else:
+        data = envelope.data
+        if data:
+            state.output.info(f"Found {data.count} profile(s)")
+            for p in data.profiles:
+                state.output.console.print(f"  {p.get('name', '?')}")
+
+
+@profiles_app.command("show")
+def profiles_show_cmd(
+    name: Annotated[str, typer.Argument(help="Profile name")],
+) -> None:
+    """Show a profile in full."""
+    from brat.commands.legacy.profiles import ProfilesShowRequest
+
+    req = ProfilesShowRequest(name=name)
+    envelope = _run_command("profiles.show", req)
+    _output_envelope(envelope)
+
+
+@profiles_app.command("validate")
+def profiles_validate_cmd(
+    name: Annotated[str | None, typer.Argument(help="Profile (default: all)")] = None,
+) -> None:
+    """Check profiles are well formed."""
+    from brat.commands.legacy.profiles import ProfilesValidateRequest
+
+    req = ProfilesValidateRequest(name=name)
+    envelope = _run_command("profiles.validate", req)
+    if state.output.is_json:
+        state.output.print_envelope(envelope)
+    else:
+        data = envelope.data
+        if data:
+            state.output.info(f"Valid: {len(data.valid)}, Invalid: {len(data.invalid)}")
+
+
+# =============================================================================
+# Learn subcommand group
+# =============================================================================
+
+learn_app = typer.Typer(name="learn", help="Protocol learning commands")
+
+
+@learn_app.command("evidence")
+def learn_evidence_cmd(
+    apk: Annotated[str, typer.Argument(help="APK file to analyze")],
+    out_dir: Annotated[str, typer.Argument(help="Output directory")],
+    jadx: Annotated[str | None, typer.Option("--jadx", help="JADX binary path")] = None,
+    max_chars: Annotated[int, typer.Option("--max-chars", help="Max chars per file")] = 40_000,
+) -> None:
+    """Extract evidence from a companion app APK."""
+    from brat.commands.legacy.learn import LearnEvidenceRequest
+
+    req = LearnEvidenceRequest(apk=apk, out_dir=out_dir, jadx=jadx, max_chars=max_chars)
+    envelope = _run_command("learn.evidence", req)
+    _output_envelope(envelope)
+
+
+@learn_app.command("score-evidence")
+def learn_score_evidence_cmd(
+    evidence_dir: Annotated[str, typer.Argument(help="Evidence directory")],
+    truth: Annotated[str, typer.Argument(help="Ground truth profile")],
+    mapping: Annotated[str | None, typer.Option("--mapping", help="UUID mapping file")] = None,
+) -> None:
+    """Score extracted evidence against ground truth."""
+    from brat.commands.legacy.learn import LearnScoreEvidenceRequest
+
+    req = LearnScoreEvidenceRequest(evidence_dir=evidence_dir, truth=truth, mapping=mapping)
+    envelope = _run_command("learn.score-evidence", req)
+    _output_envelope(envelope)
+
+
+@learn_app.command("run")
+def learn_run_cmd(
+    slug: Annotated[str, typer.Argument(help="Run slug/identifier")],
+    out_dir: Annotated[str, typer.Option("-o", "--out-dir", help="Output directory")] = "runs",
+    evidence: Annotated[str | None, typer.Option("--evidence", help="Evidence directory")] = None,
+    trace: Annotated[str | None, typer.Option("--trace", help="Traffic trace file")] = None,
+    profile: Annotated[str | None, typer.Option("-p", "--profile", help="Starting profile")] = None,
+    llm: Annotated[str | None, typer.Option("--llm", help="LLM backend config")] = None,
+) -> None:
+    """Run the full learning pipeline."""
+    from brat.commands.legacy.learn import LearnRunRequest
+
+    req = LearnRunRequest(
+        slug=slug, out_dir=out_dir, evidence=evidence, trace=trace, profile=profile, llm=llm
+    )
+    envelope = _run_command("learn.run", req)
+    _output_envelope(envelope)
+
+
+# =============================================================================
+# Registration
+# =============================================================================
+
+
+def register_commands(main_app: typer.Typer) -> None:
+    """Register all commands with the main app.
+
+    This is called by cli() in app.py. Commands go through the registry
+    via brat.api.run(), ensuring consistent behavior.
+    """
+    # Import legacy commands to register them
+    from brat.commands import legacy  # noqa: F401
+
+    # Top-level commands
+    main_app.command("doctor")(doctor_cmd)
+    main_app.command("scan")(scan_cmd)
+    main_app.command("enum")(enum_cmd)
+    main_app.command("posture")(posture_cmd)
+    main_app.command("clone")(clone_cmd)
+    main_app.command("impersonate")(impersonate_cmd)
+    main_app.command("inject")(inject_cmd)
+    main_app.command("drive")(drive_cmd)
+    main_app.command("score")(score_cmd)
+
+    # Subcommand groups
+    main_app.add_typer(protocol_app)
+    main_app.add_typer(profiles_app)
+    main_app.add_typer(learn_app)

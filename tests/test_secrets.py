@@ -25,9 +25,7 @@ def test_uuid_shaped_hex_is_not_flagged():
 
 
 def test_jwt_is_flagged_high_confidence():
-    fake_jwt = (
-        b"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dGhpc2lzbm90YXJlYWxzaWc"
-    )
+    fake_jwt = b"eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.dGhpc2lzbm90YXJlYWxzaWc"
     matches = scan(fake_jwt)
     assert len(matches) == 1
     assert matches[0].kind == "jwt"
@@ -55,7 +53,6 @@ def test_long_hex_string_is_flagged_medium_confidence():
 
 
 def test_high_entropy_base64_is_flagged():
-    import os
 
     random_bytes = bytes((i * 37 + 11) % 256 for i in range(32))
     encoded = base64.b64encode(random_bytes)

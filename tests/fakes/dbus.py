@@ -21,7 +21,7 @@ from __future__ import annotations
 class FakeInterface:
     """Records the D-Bus calls bless makes on an adapter interface."""
 
-    def __init__(self, name: str, recorder: "FakeAdapter"):
+    def __init__(self, name: str, recorder: FakeAdapter):
         self.name = name
         self._recorder = recorder
 
@@ -71,7 +71,7 @@ class FakeBus:
         self.unexported: list[str] = []
         self.disconnected = False
 
-    async def connect(self) -> "FakeBus":
+    async def connect(self) -> FakeBus:
         return self
 
     def export(self, path: str, obj: object) -> None:

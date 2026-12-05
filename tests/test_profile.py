@@ -53,9 +53,7 @@ def test_from_dict_normalizes_uuids():
     profile = Profile.from_dict(MINIMAL)
     assert profile.slug == "test_dev"
     assert profile.services[0].uuid == "0000180f-0000-1000-8000-00805f9b34fb"
-    assert profile.services[0].characteristics[0].uuid == (
-        "00002a19-0000-1000-8000-00805f9b34fb"
-    )
+    assert profile.services[0].characteristics[0].uuid == ("00002a19-0000-1000-8000-00805f9b34fb")
     assert profile.match.service_uuids == ["0000180f-0000-1000-8000-00805f9b34fb"]
 
 
@@ -183,9 +181,7 @@ def test_sig_uuid_scores_lower_than_vendor_uuid():
     vendor_only = MatchSpec(service_uuids=["6e400001-b5a3-f393-e0a9-e50e24dcca9e"])
 
     sig_score = sig_only.score(None, None, ["180f"])
-    vendor_score = vendor_only.score(
-        None, None, ["6e400001-b5a3-f393-e0a9-e50e24dcca9e"]
-    )
+    vendor_score = vendor_only.score(None, None, ["6e400001-b5a3-f393-e0a9-e50e24dcca9e"])
     assert vendor_score > sig_score > 0
 
 
@@ -220,9 +216,7 @@ def test_empty_match_never_matches():
 # ---------------------------------------------------------------------------
 
 
-@pytest.mark.parametrize(
-    "path", sorted(REPO_PROFILES.glob("*.yaml")), ids=lambda p: p.stem
-)
+@pytest.mark.parametrize("path", sorted(REPO_PROFILES.glob("*.yaml")), ids=lambda p: p.stem)
 def test_shipped_profile_loads_and_validates(path):
     profile = Profile.load(path)
     assert profile.validate() == []

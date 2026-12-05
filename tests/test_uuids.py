@@ -1,5 +1,3 @@
-
-
 # ---------------------------------------------------------------------------
 # Health *measurement characteristics*, not just their parent services.
 #
@@ -22,11 +20,10 @@ def test_health_measurement_characteristics_are_sensitive():
 
 def test_measurement_characteristic_outranks_its_service():
     """The reading is worth more than the fact the device exists."""
-    from brat.core.findings import Severity
     from brat.core.uuids import risk_for
 
-    service = risk_for("00001808-0000-1000-8000-00805f9b34fb")   # Glucose
-    char = risk_for("00002a18-0000-1000-8000-00805f9b34fb")      # Glucose Measurement
+    service = risk_for("00001808-0000-1000-8000-00805f9b34fb")  # Glucose
+    char = risk_for("00002a18-0000-1000-8000-00805f9b34fb")  # Glucose Measurement
 
     assert service is not None and char is not None
     assert char.severity > service.severity

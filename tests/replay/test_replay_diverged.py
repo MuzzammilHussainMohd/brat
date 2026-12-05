@@ -42,14 +42,19 @@ class TestReplayDivergenceDetection:
 
     def test_edited_write_bytes_raises_diverged(self, tmp_path: Path) -> None:
         """Editing recorded write bytes should trigger REPLAY_DIVERGED on replay."""
-        from brat.backends.replay import ReplayBackend, ReplayConnection, ReplayDivergedError
+        from brat.backends.replay import ReplayBackend, ReplayDivergedError
 
         # Record a session with a write
         session_path = tmp_path / "session.jsonl"
         writer = SessionWriter(session_path)
         writer.write("connect", address="AA:BB:CC:DD:EE:FF")
         writer.write("connected", address="AA:BB:CC:DD:EE:FF")
-        writer.write("write", uuid="12345678-1234-1234-1234-123456789abc", value=b"\x01\x02\x03\x04", response=True)
+        writer.write(
+            "write",
+            uuid="12345678-1234-1234-1234-123456789abc",
+            value=b"\x01\x02\x03\x04",
+            response=True,
+        )
         writer.write("disconnect", address="AA:BB:CC:DD:EE:FF")
         writer.close()
 
@@ -77,7 +82,11 @@ class TestReplayDivergenceDetection:
 
         # Try to write with original bytes - should raise ReplayDivergedError
         with pytest.raises(ReplayDivergedError) as exc_info:
-            asyncio.run(conn.write_characteristic("12345678-1234-1234-1234-123456789abc", b"\x01\x02\x03\x04"))
+            asyncio.run(
+                conn.write_characteristic(
+                    "12345678-1234-1234-1234-123456789abc", b"\x01\x02\x03\x04"
+                )
+            )
 
         # Verify it's the right kind of error
         assert "diverged" in str(exc_info.value).lower() or exc_info.value.exit_code == 1
@@ -93,7 +102,12 @@ class TestReplayDivergenceDetection:
         writer = SessionWriter(session_path)
         writer.write("connect", address="AA:BB:CC:DD:EE:FF")
         writer.write("connected", address="AA:BB:CC:DD:EE:FF")
-        writer.write("write", uuid="12345678-1234-1234-1234-123456789abc", value=b"\x01\x02\x03\x04", response=True)
+        writer.write(
+            "write",
+            uuid="12345678-1234-1234-1234-123456789abc",
+            value=b"\x01\x02\x03\x04",
+            response=True,
+        )
         writer.write("disconnect", address="AA:BB:CC:DD:EE:FF")
         writer.close()
 
@@ -108,6 +122,8 @@ class TestReplayDivergenceDetection:
         assert conn.connected
 
         # Write with matching bytes should not raise
-        asyncio.run(conn.write_characteristic("12345678-1234-1234-1234-123456789abc", b"\x01\x02\x03\x04"))
+        asyncio.run(
+            conn.write_characteristic("12345678-1234-1234-1234-123456789abc", b"\x01\x02\x03\x04")
+        )
 
         asyncio.run(backend.close())

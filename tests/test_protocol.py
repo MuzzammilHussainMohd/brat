@@ -9,6 +9,7 @@ that, it can handle the framed protocols most BLE devices actually use.
 
 import pytest
 
+from brat.core.checksum import Checksum
 from brat.core.protocol import (
     FrameCodec,
     ProtocolEngine,
@@ -17,7 +18,6 @@ from brat.core.protocol import (
     parse_hex,
     render_template,
 )
-from brat.core.checksum import Checksum
 
 # A5 00 <dir> D0 E0 <cmd> <len:u16be> <payload> <crc16be> 5A
 FRAME_CONFIG = {
@@ -40,7 +40,14 @@ FRAME_CONFIG = {
         "algorithm": "crc16-ibm",
         "byte_order": "big",
         "covers": [
-            "start", "reserved", "direction", "dst", "src", "cmd", "length", "payload",
+            "start",
+            "reserved",
+            "direction",
+            "dst",
+            "src",
+            "cmd",
+            "length",
+            "payload",
         ],
     },
     "commands": {"0x92": "DATA_SYNC", "0xA3": "AUTH"},
@@ -190,9 +197,7 @@ def test_bad_field_reference_rejected():
 
 def test_unknown_field_type_rejected():
     with pytest.raises(ProtocolError, match="unknown field type"):
-        FrameCodec(
-            [{"name": "x", "type": "float64"}], Checksum({"algorithm": "none"})
-        )
+        FrameCodec([{"name": "x", "type": "float64"}], Checksum({"algorithm": "none"}))
 
 
 # ---------------------------------------------------------------------------
@@ -214,9 +219,7 @@ def ctx(engine):
 def test_template_literal_and_slices(ctx):
     assert render_template("{req.payload[0:8]}01", ctx) == b"IDENT001\x01"
     assert render_template("{req.payload}", ctx) == ctx.request.payload
-    assert render_template("FF{req.payload[8:12]}FF", ctx) == bytes.fromhex(
-        "FF69C1B4B0FF"
-    )
+    assert render_template("FF{req.payload[8:12]}FF", ctx) == bytes.fromhex("FF69C1B4B0FF")
 
 
 def test_template_variables_and_blobs(ctx):
@@ -284,9 +287,7 @@ def test_emulation_rule_builds_valid_response():
         ],
     }
     engine = ProtocolEngine(config)
-    request = engine.decode(
-        engine.codec.build({"cmd": 0xA3, "payload": b"IDENT001" + b"\x00" * 6})
-    )
+    request = engine.decode(engine.codec.build({"cmd": 0xA3, "payload": b"IDENT001" + b"\x00" * 6}))
 
     responses = engine.responses_for(request)
     assert len(responses) == 2
@@ -319,9 +320,7 @@ def test_rule_does_not_fire_on_other_commands():
 
 def test_on_any_rule_fires_for_every_frame():
     config = dict(FRAME_CONFIG)
-    config["emulation"] = {
-        "rules": [{"on_any": True, "respond": [{"raw": "A5005A"}]}]
-    }
+    config["emulation"] = {"rules": [{"on_any": True, "respond": [{"raw": "A5005A"}]}]}
     engine = ProtocolEngine(config)
     frame = engine.decode(engine.codec.build({"cmd": 0x77, "payload": b""}))
     responses = engine.responses_for(frame)
@@ -430,9 +429,7 @@ def test_renamed_command_field_makes_on_cmd_rules_match():
             ]
         },
         "crc": {"algorithm": "none"},
-        "emulation": {
-            "rules": [{"on_cmd": "0x42", "respond": [{"opcode": "0x43", "data": "01"}]}]
-        },
+        "emulation": {"rules": [{"on_cmd": "0x42", "respond": [{"opcode": "0x43", "data": "01"}]}]},
     }
     engine = ProtocolEngine(config)
     request = engine.decode(engine.codec.build({"opcode": 0x42, "data": b""}))
@@ -477,9 +474,9 @@ def test_req_name_token_emits_declared_width_not_minimal_width(engine):
     request = engine.decode(engine.codec.build({"cmd": 0x92, "payload": b"\x01\x02\x03\x04\x05"}))
     assert request.get("length") == 5  # small value in a u16be (2-byte) field
 
-    rendered = render_template("{req.length}", TemplateContext(
-        request=request, field_widths=engine.codec.field_widths
-    ))
+    rendered = render_template(
+        "{req.length}", TemplateContext(request=request, field_widths=engine.codec.field_widths)
+    )
     assert len(rendered) == 2
     assert rendered == (5).to_bytes(2, "big")
 
@@ -557,9 +554,7 @@ def test_reset_session_clears_captures_between_connections():
     """Otherwise the second client to connect is answered with the first
     client's identifiers.
     """
-    eng = _emulation(
-        [{"name": "auth", "on_cmd": 0xA3, "capture": {"uid": "{req.payload[0:8]}"}}]
-    )
+    eng = _emulation([{"name": "auth", "on_cmd": 0xA3, "capture": {"uid": "{req.payload[0:8]}"}}])
     eng.responses_for(eng.decode(eng.codec.build({"cmd": 0xA3, "payload": b"IDENT001"})))
     assert eng.session
     eng.reset_session()
@@ -570,9 +565,7 @@ def test_once_rule_fires_only_once_per_connection():
     """Clients that time out restart the handshake; a rule that pushes
     unsolicited data must not push it twice.
     """
-    eng = _emulation(
-        [{"name": "push", "on_cmd": 0x90, "once": True, "respond": [{"cmd": 0x92}]}]
-    )
+    eng = _emulation([{"name": "push", "on_cmd": 0x90, "once": True, "respond": [{"cmd": 0x92}]}])
     frame = eng.decode(eng.codec.build({"cmd": 0x90, "payload": b""}))
     assert len(eng.responses_for(frame)) == 1
     assert eng.responses_for(frame) == []
@@ -590,7 +583,13 @@ def test_blob_and_var_tokens_can_be_sliced():
     using one at all means slicing it.
     """
     eng = _emulation(
-        [{"name": "r", "on_cmd": 0x92, "respond": [{"cmd": 0x92, "payload": "{blob.b[1:4]}{var.v[0:2]}"}]}],
+        [
+            {
+                "name": "r",
+                "on_cmd": 0x92,
+                "respond": [{"cmd": 0x92, "payload": "{blob.b[1:4]}{var.v[0:2]}"}],
+            }
+        ],
         variables={"v": "DEADBEEF"},
     )
     _, data, _ = eng.responses_for(
@@ -617,7 +616,13 @@ def test_out_of_range_slice_is_an_error_not_a_short_field():
     the device answered with nonsense.
     """
     eng = _emulation(
-        [{"name": "r", "on_cmd": 0xA3, "respond": [{"cmd": 0xA3, "payload": "{req.payload[0:99]}"}]}]
+        [
+            {
+                "name": "r",
+                "on_cmd": 0xA3,
+                "respond": [{"cmd": 0xA3, "payload": "{req.payload[0:99]}"}],
+            }
+        ]
     )
     with pytest.raises(ProtocolError, match="do not exist"):
         eng.responses_for(eng.decode(eng.codec.build({"cmd": 0xA3, "payload": b"short"})))

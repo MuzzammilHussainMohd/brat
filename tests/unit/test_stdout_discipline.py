@@ -10,7 +10,6 @@ Verifies:
 import json
 from io import StringIO
 
-import pytest
 from pydantic import BaseModel
 
 from brat.cli.output import Output, OutputFormat
@@ -65,7 +64,7 @@ class TestStdoutDiscipline:
         content = stdout.getvalue().strip()
 
         # Should parse as valid JSON
-        parsed = json.loads(content)
+        json.loads(content)
 
         # Should start with { and end with }
         assert content.startswith("{")
@@ -74,7 +73,7 @@ class TestStdoutDiscipline:
         # Should not have extra content before or after
         lines = content.split("\n")
         # First non-empty line should be { or start with {
-        first_line = next(l for l in lines if l.strip())
+        first_line = next(line for line in lines if line.strip())
         assert first_line.strip().startswith("{")
 
     def test_errors_go_to_stderr(self) -> None:
@@ -89,7 +88,7 @@ class TestStdoutDiscipline:
 
         output.error("Test error message")
 
-        stdout_content = stdout.getvalue()
+        _ = stdout.getvalue()  # consume stdout
         stderr_content = stderr.getvalue()
 
         # Error should be in stderr
@@ -150,7 +149,7 @@ class TestJsonlOutput:
         content = stdout.getvalue()
 
         # Should be on a single line
-        lines = [l for l in content.strip().split("\n") if l.strip()]
+        lines = [line for line in content.strip().split("\n") if line.strip()]
         assert len(lines) == 1
 
         # Should parse as JSON

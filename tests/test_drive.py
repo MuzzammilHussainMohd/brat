@@ -94,9 +94,9 @@ def test_no_commands_at_all_is_rejected():
 def test_state_change_is_reported_when_a_readback_differs(engine):
     """The demo case: STATUS, ALARM_SET, STATUS with different STATUS replies."""
     steps = [
-        _step(0x30, b"\x00\x28\x01\x01"),   # 40 mg/dL, alarm active
+        _step(0x30, b"\x00\x28\x01\x01"),  # 40 mg/dL, alarm active
         _step(0x20, b"\x00\x01", b"\x00"),  # ALARM_SET 0 - silence
-        _step(0x30, b"\x00\x28\x00\x01"),   # 40 mg/dL, alarm now clear
+        _step(0x30, b"\x00\x28\x00\x01"),  # 40 mg/dL, alarm now clear
     ]
 
     changes = find_state_changes(steps, engine)
@@ -159,7 +159,7 @@ def test_identical_replies_are_not_a_state_change(engine):
 def test_unanswered_probe_cannot_witness_a_change(engine):
     """A missing before or after is not evidence of anything."""
     steps = [
-        _step(0x30, None),                  # no reply
+        _step(0x30, None),  # no reply
         _step(0x20, b"\x00\x01", b"\x00"),
         _step(0x30, b"\x00\x28\x00\x01"),
     ]
@@ -192,14 +192,19 @@ def test_a_single_probe_reading_cannot_show_a_change(engine):
 def _findings_for(steps, engine, listening=True):
     report = Report(command="drive", target="AA:BB:CC:DD:EE:FF")
     refused = [
-        s for s in steps
-        if s.write_result is not None and s.write_result.is_security_refusal
+        s for s in steps if s.write_result is not None and s.write_result.is_security_refusal
     ]
     stalled = [s for s in steps if _stalled(s.write_result)]
     _add_findings(
-        report, "AA:BB:CC:DD:EE:FF", engine,
-        steps, find_state_changes(steps, engine),
-        refused, stalled, paired_before=False, listening=listening,
+        report,
+        "AA:BB:CC:DD:EE:FF",
+        engine,
+        steps,
+        find_state_changes(steps, engine),
+        refused,
+        stalled,
+        paired_before=False,
+        listening=listening,
     )
     return report
 

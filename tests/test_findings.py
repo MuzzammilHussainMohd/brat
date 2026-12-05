@@ -9,7 +9,6 @@ from brat.core.findings import Confidence, Finding, FindingSet, Severity
 from brat.core.report import Report, render_json
 from brat.core.uuids import describe, label, normalize, risk_for, short_form
 
-
 # ---------------------------------------------------------------------------
 # Severity
 # ---------------------------------------------------------------------------
@@ -85,7 +84,9 @@ def test_raw_bytes_in_evidence_are_normalized_to_hex():
     Python repr string via json.dump's default=str fallback.
     """
     f = Finding(
-        check="x", title="x", severity=Severity.HIGH,
+        check="x",
+        title="x",
+        severity=Severity.HIGH,
         evidence={"value": b"\xaa\xbb\xcc"},
     )
     d = f.to_dict()
@@ -95,7 +96,9 @@ def test_raw_bytes_in_evidence_are_normalized_to_hex():
 
 def test_bytes_nested_in_list_and_dict_evidence_are_normalized():
     f = Finding(
-        check="x", title="x", severity=Severity.HIGH,
+        check="x",
+        title="x",
+        severity=Severity.HIGH,
         evidence={
             "matches": [{"uuid": "abcd", "raw": b"\x01\x02"}],
             "nested": {"deep": b"\xff"},
@@ -216,9 +219,7 @@ def test_classify_error(message, expected):
 
 
 def test_att_error_code_is_recognised():
-    assert classify_error(Exception("ATT error: 0x05"))[0] is (
-        GattResult.AUTHENTICATION_REQUIRED
-    )
+    assert classify_error(Exception("ATT error: 0x05"))[0] is (GattResult.AUTHENTICATION_REQUIRED)
 
 
 def test_security_refusal_excludes_plain_not_permitted():

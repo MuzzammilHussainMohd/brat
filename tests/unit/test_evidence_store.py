@@ -11,8 +11,6 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-import pytest
-
 from brat.core.evidence import (
     EvidenceStore,
     RunInfo,
@@ -95,7 +93,6 @@ class TestEvidenceStore:
 
     def test_save_envelope(self, tmp_path: Path) -> None:
         """Should save envelope as envelope.json."""
-        from brat.model.adapter import AdapterInfo
         from brat.commands.adapter import AdapterListResult
 
         run_id = generate_run_id()

@@ -19,7 +19,6 @@ from brat.learn.llm.client import BackendResponse
 from brat.learn.pipeline import learn, write_profile
 from brat.learn.score import aggregate, score
 from brat.learn.synth import synthesize
-from brat.learn.trace import Trace
 
 TRUTH = Path(__file__).parent / "fixtures" / "vitalpatch_truth.yaml"
 
@@ -36,39 +35,83 @@ def trace(truth):
 
 def framing_answer(truth: Profile) -> dict:
     proto = truth.protocol_config
-    fields = [{
-        "name": f["name"], "type": f["type"], "value": f.get("value"),
-        "length_of": f.get("length_of"), "length_from": f.get("length_from"), "description": "",
-    } for f in proto["frame"]["fields"]]
+    fields = [
+        {
+            "name": f["name"],
+            "type": f["type"],
+            "value": f.get("value"),
+            "length_of": f.get("length_of"),
+            "length_from": f.get("length_from"),
+            "description": "",
+        }
+        for f in proto["frame"]["fields"]
+    ]
     crc = proto.get("crc") or {"algorithm": "none", "byte_order": "big", "covers": []}
-    return {"fields": fields, "command_field": "cmd", "payload_field": "payload",
-            "checksum": {"algorithm": crc["algorithm"], "byte_order": crc.get("byte_order", "big"),
-                         "covers": crc.get("covers", [])},
-            "rationale": "from truth", "evidence": [], "confidence": 0.9}
+    return {
+        "fields": fields,
+        "command_field": "cmd",
+        "payload_field": "payload",
+        "checksum": {
+            "algorithm": crc["algorithm"],
+            "byte_order": crc.get("byte_order", "big"),
+            "covers": crc.get("covers", []),
+        },
+        "rationale": "from truth",
+        "evidence": [],
+        "confidence": 0.9,
+    }
 
 
 def messages_answer(truth: Profile) -> dict:
     sem = parse_semantics(truth.protocol_config)
     messages = []
     for m in sem.messages:
-        messages.append({
-            "cmd": m.cmd, "uuid": m.uuid, "direction": m.direction, "name": m.name, "reply_to": m.reply_to,
-            "header": [{"field": k, "value": v} for k, v in m.header.items()],
-            "payload": [{
-                "name": f.name, "type": f.type, "offset": f.offset, "length": f.length,
-                "semantic": f.semantic, "scale": f.scale, "unit": None,
-                "clinical": None if not f.clinical else {
-                    "quantity": f.clinical.quantity, "unit": f.clinical.unit,
-                    "plausible_range": list(f.clinical.plausible_range or []), "decisions": f.clinical.decisions,
-                },
-                "description": "", "confidence": 0.8, "evidence": ["M0"],
-            } for f in m.payload],
-        })
+        messages.append(
+            {
+                "cmd": m.cmd,
+                "uuid": m.uuid,
+                "direction": m.direction,
+                "name": m.name,
+                "reply_to": m.reply_to,
+                "header": [{"field": k, "value": v} for k, v in m.header.items()],
+                "payload": [
+                    {
+                        "name": f.name,
+                        "type": f.type,
+                        "offset": f.offset,
+                        "length": f.length,
+                        "semantic": f.semantic,
+                        "scale": f.scale,
+                        "unit": None,
+                        "clinical": None
+                        if not f.clinical
+                        else {
+                            "quantity": f.clinical.quantity,
+                            "unit": f.clinical.unit,
+                            "plausible_range": list(f.clinical.plausible_range or []),
+                            "decisions": f.clinical.decisions,
+                        },
+                        "description": "",
+                        "confidence": 0.8,
+                        "evidence": ["M0"],
+                    }
+                    for f in m.payload
+                ],
+            }
+        )
     sm = sem.state_machine
-    return {"messages": messages, "rationale": "from truth", "state_machine": {
-        "initial": sm.initial, "states": sm.states,
-        "transitions": [{"from": t.source, "to": t.target, "on_cmd": t.on_cmd, "direction": t.direction}
-                        for t in sm.transitions]}}
+    return {
+        "messages": messages,
+        "rationale": "from truth",
+        "state_machine": {
+            "initial": sm.initial,
+            "states": sm.states,
+            "transitions": [
+                {"from": t.source, "to": t.target, "on_cmd": t.on_cmd, "direction": t.direction}
+                for t in sm.transitions
+            ],
+        },
+    }
 
 
 class Scripted:
@@ -81,7 +124,9 @@ class Scripted:
     def call(self, system, user, schema, schema_name):
         self.prompts.setdefault(schema_name, []).append(user)
         answer = self.answers[schema_name].pop(0)
-        return BackendResponse(json.dumps(answer), "end_turn", "scripted", {"input_tokens": 1, "output_tokens": 1}, {})
+        return BackendResponse(
+            json.dumps(answer), "end_turn", "scripted", {"input_tokens": 1, "output_tokens": 1}, {}
+        )
 
 
 def _client(backend, **cfg):
@@ -98,7 +143,10 @@ def test_correct_answers_produce_a_verified_profile_that_scores_perfectly(truth,
     assert headline["frame_boundary_f1"] == 1.0 and headline["semantic_accuracy"] == 1.0
     assert result.emulation["ok"] == result.emulation["requests"] > 0
     first_field = result.profile["protocol"]["messages"][0]["payload"][0]
-    assert first_field["provenance"]["method"] == "llm" and first_field["provenance"]["verified"] == "offline"
+    assert (
+        first_field["provenance"]["method"] == "llm"
+        and first_field["provenance"]["verified"] == "offline"
+    )
 
 
 def test_a_rejected_framing_is_retried_with_the_counterexample(truth, trace):
@@ -128,7 +176,9 @@ def test_without_verification_a_wrong_answer_is_accepted(truth, trace):
     backend = Scripted(framing=[wrong], messages=[messages_answer(truth)])
     result = learn(Evidence(trace=trace), _client(backend), "vp", base_profile=truth, verify=False)
     assert result.status == "done"
-    assert score(Profile.from_dict(result.profile), truth)["frame"]["checksum"]["byte_order"] is False
+    assert (
+        score(Profile.from_dict(result.profile), truth)["frame"]["checksum"]["byte_order"] is False
+    )
 
 
 def test_without_traffic_nothing_is_claimed_verified(truth):
@@ -140,8 +190,19 @@ def test_without_traffic_nothing_is_claimed_verified(truth):
 
 
 def test_prompts_respect_ablation(truth, trace):
-    bundle = {"uuids": ["u"], "strings": {"fmt": "%d bpm"},
-              "methods": [{"class": "a.B", "method": "parse", "descriptor": "([B)V", "reason": "uses UUID", "source": "int x = b[0] & 255;"}]}
+    bundle = {
+        "uuids": ["u"],
+        "strings": {"fmt": "%d bpm"},
+        "methods": [
+            {
+                "class": "a.B",
+                "method": "parse",
+                "descriptor": "([B)V",
+                "reason": "uses UUID",
+                "source": "int x = b[0] & 255;",
+            }
+        ],
+    }
     with_code = framing_prompt(Evidence(bundles=[bundle], trace=trace))
     assert "[M0] a.B.parse" in with_code and "%d bpm" in with_code and "c35a" in with_code
     no_code = framing_prompt(Evidence(trace=trace))
@@ -152,16 +213,22 @@ def test_prompts_respect_ablation(truth, trace):
 
 def test_file_exchange_pauses_and_resumes(truth, trace, tmp_path):
     exchange = tmp_path / "exchange"
-    client = LLMClient(LLMConfig(provider="file", model="claude-code-agent", exchange_dir=str(exchange)))
+    client = LLMClient(
+        LLMConfig(provider="file", model="claude-code-agent", exchange_dir=str(exchange))
+    )
     first = learn(Evidence(trace=trace), client, "vp", base_profile=truth)
     assert first.status == "pending" and first.pending.endswith(".prompt.json")
     prompt = json.loads(Path(first.pending).read_text())
     assert prompt["task"] == "framing" and "schema" in prompt and "c35a" in prompt["user"]
-    Path(first.pending.replace(".prompt.json", ".response.json")).write_text(json.dumps(framing_answer(truth)))
+    Path(first.pending.replace(".prompt.json", ".response.json")).write_text(
+        json.dumps(framing_answer(truth))
+    )
 
     second = learn(Evidence(trace=trace), client, "vp", base_profile=truth)
     assert second.status == "pending" and "messages-" in second.pending
-    Path(second.pending.replace(".prompt.json", ".response.json")).write_text(json.dumps(messages_answer(truth)))
+    Path(second.pending.replace(".prompt.json", ".response.json")).write_text(
+        json.dumps(messages_answer(truth))
+    )
 
     third = learn(Evidence(trace=trace), client, "vp", base_profile=truth)
     assert third.status == "done"
@@ -183,7 +250,10 @@ def test_widening_the_stated_range_cannot_hide_a_wrong_byte_order(truth, trace):
     wrong = messages_answer(truth)
     reading = next(m for m in wrong["messages"] if m["name"] == "READING")
     reading["payload"][1]["type"] = "s16be"
-    reading["payload"][1]["clinical"]["plausible_range"] = [-400, 400]     # stated range now accepts anything
+    reading["payload"][1]["clinical"]["plausible_range"] = [
+        -400,
+        400,
+    ]  # stated range now accepts anything
     backend = Scripted(framing=[framing_answer(truth)], messages=[wrong, messages_answer(truth)])
     result = learn(Evidence(trace=trace), _client(backend), "vp", base_profile=truth)
     first = next(a for a in result.attempts if a.task == "messages")
@@ -198,7 +268,9 @@ def test_emulation_rules_use_the_profiles_own_field_names(truth, trace):
         if f["name"] == "cmd":
             f["name"] = "opcode"
     framing["command_field"] = "opcode"
-    framing["checksum"]["covers"] = ["opcode" if c == "cmd" else c for c in framing["checksum"]["covers"]]
+    framing["checksum"]["covers"] = [
+        "opcode" if c == "cmd" else c for c in framing["checksum"]["covers"]
+    ]
     backend = Scripted(framing=[framing], messages=[messages_answer(truth)])
     result = learn(Evidence(trace=trace), _client(backend), "vp", base_profile=truth)
     assert result.profile["protocol"]["roles"] == {"command": "opcode"}
@@ -209,10 +281,10 @@ def test_scoring_treats_equivalent_modelling_choices_as_equal(truth):
     other = copy.deepcopy(truth.to_dict())
     proto = other["protocol"]
     record = next(m for m in proto["messages"] if m["name"] == "HISTORY_RECORD")
-    record["direction"], record["reply_to"] = "response", "0x30"         # reply instead of push
+    record["direction"], record["reply_to"] = "response", "0x30"  # reply instead of push
     for t in proto["state_machine"]["transitions"]:
         if t["on_cmd"] == "0x01":
-            t["on_cmd"], t["direction"] = "0x81", "response"           # on HELLO's reply
+            t["on_cmd"], t["direction"] = "0x81", "response"  # on HELLO's reply
     for m in proto["messages"]:
         for f in m["payload"]:
             if f.get("clinical", {}).get("quantity") == "skin_temperature":
@@ -222,4 +294,4 @@ def test_scoring_treats_equivalent_modelling_choices_as_equal(truth):
     assert result["payload"]["boundaries"]["f1"] == 1.0
     assert result["payload"]["clinical"]["accuracy"] == 1.0
     assert result["state_machine"]["gating_commands"]["f1"] == 1.0
-    assert result["payload"]["direction"]["accuracy"] < 1.0                # still reported
+    assert result["payload"]["direction"]["accuracy"] < 1.0  # still reported

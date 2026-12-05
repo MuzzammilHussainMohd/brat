@@ -8,8 +8,6 @@ Verifies:
 import json
 from pathlib import Path
 
-import pytest
-
 from brat.core.evidence import SessionWriter
 
 
@@ -132,8 +130,7 @@ class TestReplayBackend:
         # Create a session file
         session_path = tmp_path / "session.jsonl"
         session_path.write_text(
-            json.dumps({"schema": "brat.session/1", "started": "2026-12-04T10:00:00Z"})
-            + "\n"
+            json.dumps({"schema": "brat.session/1", "started": "2026-12-04T10:00:00Z"}) + "\n"
         )
 
         backend = ReplayBackend(session_path)
@@ -208,6 +205,7 @@ class TestRecordReplayRoundtrip:
 
         # Scan should return the same advertisements
         advs = []
+
         async def collect_advs():
             async for adv in backend.scan(timeout=1.0):
                 advs.append(adv)
@@ -243,7 +241,9 @@ class TestRecordReplayRoundtrip:
 
         writer.write("connect", address="AA:BB:CC:DD:EE:FF")
         writer.write("connected", address="AA:BB:CC:DD:EE:FF")
-        writer.write("read", uuid="00002a19-0000-1000-8000-00805f9b34fb", value=b"\x64")  # Battery 100%
+        writer.write(
+            "read", uuid="00002a19-0000-1000-8000-00805f9b34fb", value=b"\x64"
+        )  # Battery 100%
         writer.write("disconnect", address="AA:BB:CC:DD:EE:FF")
         writer.close()
 

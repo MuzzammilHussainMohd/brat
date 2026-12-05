@@ -242,9 +242,7 @@ def test_plain_write_alongside_signed_write_still_gets_the_high_finding():
     ctx = PostureContext(
         address="AA:BB:CC:DD:EE:FF",
         connected_unpaired=True,
-        services=[
-            _service([_char("abcd0001", ["write", "authenticated-signed-writes"])])
-        ],
+        services=[_service([_char("abcd0001", ["write", "authenticated-signed-writes"])])],
     )
     findings = check_write_exposure(ctx)
     checks = [f.check for f in findings]

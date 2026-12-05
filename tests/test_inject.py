@@ -24,7 +24,9 @@ def _crc16(data: bytes) -> int:
 
 
 def _frame(cmd: int, payload: bytes = b"", direction: int = 0) -> bytes:
-    body = bytes([0x7E, 0x00, direction, 0x10, 0x20, cmd]) + struct.pack(">H", len(payload)) + payload
+    body = (
+        bytes([0x7E, 0x00, direction, 0x10, 0x20, cmd]) + struct.pack(">H", len(payload)) + payload
+    )
     crc = _crc16(body)
     return body + bytes([crc >> 8, crc & 0xFF, 0xEF])
 

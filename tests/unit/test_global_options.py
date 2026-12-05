@@ -15,11 +15,8 @@ Verifies:
 
 import os
 import sys
-from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
-
-import pytest
 
 from brat.cli.app import State, _detect_format, _is_plain_requested
 from brat.cli.output import Output, OutputFormat

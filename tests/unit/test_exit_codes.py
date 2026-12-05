@@ -14,8 +14,6 @@ Exit codes:
 Verifies that BratError subclasses map to correct exit codes.
 """
 
-import pytest
-
 from brat.core.errors import (
     ADAPTER_BLOCKED,
     ADAPTER_NOT_FOUND,

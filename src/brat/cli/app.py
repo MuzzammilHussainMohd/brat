@@ -216,6 +216,11 @@ def main(
     # Plain mode: CLI flag, env var, or config
     is_plain = plain or _is_plain_requested() or state.config.output.plain
 
+    # Set plain mode in voice module for --plain flag support
+    from .voice import set_plain_mode
+
+    set_plain_mode(is_plain)
+
     # Setup output file if specified
     output_handle: Any = None
     if output_file:

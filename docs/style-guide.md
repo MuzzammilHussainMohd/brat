@@ -1,211 +1,206 @@
 # BRAT Style Guide
 
-## Code Style
+This document defines BRAT's visual style, voice, and personality.
+For code style, see CONTRIBUTING.md.
 
-### Python
+## Theme
 
-- **Target**: Python 3.11+
-- **Formatter**: ruff format
-- **Linter**: ruff check
-- **Type checker**: mypy --strict
+### Colors
 
-### Imports
+| Use | Color | Hex | Rich Tag |
+|-----|-------|-----|----------|
+| Accent | Cyan | #00ffff | `[cyan]` |
+| Voice | Magenta | #ff00ff | `[magenta]` |
+| Success | Green | #00ff00 | `[green]` |
+| Warning | Yellow | #ffff00 | `[yellow]` |
+| Error | Red | #ff0000 | `[red]` |
+| Dim | Gray | - | `[dim]` |
 
-```python
-from __future__ import annotations
+### Banner
 
-import os
-import sys
-from pathlib import Path
-from typing import TYPE_CHECKING
-
-from pydantic import BaseModel
-
-from ..core import BratConfig
-from ..model.adapter import AdapterInfo
-
-if TYPE_CHECKING:
-    from ..backends.base import RadioBackend
-```
-
-Order: stdlib → third-party → local (relative).
-
-### Naming
-
-| Type | Style | Example |
-|------|-------|---------|
-| Classes | PascalCase | `AdapterInfo` |
-| Functions | snake_case | `discover_adapters` |
-| Constants | UPPER_SNAKE | `TIER_1_COMMANDS` |
-| Private | _underscore | `_validate_input` |
-| Protocols | PascalCase | `Command`, `RadioBackend` |
-
-### Type Hints
-
-Always use type hints. Use `Annotated` for Pydantic fields:
-
-```python
-class AdapterInfo(BaseModel):
-    index: Annotated[str, Field(description="HCI index")]
-    stable_id: Annotated[str, Field(description="Persistent identifier")]
-```
-
-### Docstrings
-
-Minimal docstrings. Code should be self-documenting:
-
-```python
-def discover_adapters() -> list[AdapterInfo]:
-    """Discover all BLE adapters on the system."""
-```
-
-No docstrings for private functions unless complex.
-
-## CLI Style
-
-### Commands
-
-- **Names**: kebab-case (`adapter-list` via `adapter list`)
-- **Arguments**: UPPER_CASE in help (`ADDRESS`, `TIMEOUT`)
-- **Options**: --long-name, -s (short)
-
-### Output
-
-#### Text Mode (TTY)
-
-- Rich formatting with colors
-- Spinners for long operations
-- Tables for structured data
-- Attitude lines (banner, quips)
-
-#### Plain Mode (--plain, NO_COLOR)
-
-- No colors, no spinners
-- No banner, no attitude
-- Raw text suitable for grep/pipes
-
-#### JSON Mode (--format json)
-
-- Single JSON object to stdout
-- Errors to stderr as JSON
-- No human-readable decorations
-
-## Colors
-
-Theme colors (from `cli/voice.py`):
-
-| Use | Color | Rich Tag |
-|-----|-------|----------|
-| Accent | Cyan | `[cyan]` |
-| Voice | Magenta | `[magenta]` |
-| Success | Green | `[green]` |
-| Warning | Yellow | `[yellow]` |
-| Error | Red | `[red]` |
-| Dim | Dim | `[dim]` |
-
-## Security
-
-### Subprocess
-
-Never use `shell=True`. Always validate arguments:
-
-```python
-cmd = ["btmgmt", "--index", index, "info"]
-subprocess.run(cmd, shell=False, capture_output=True)
-```
-
-### Permissions
-
-Never run sudo. On permission failure, exit 4 with the exact command:
-
-```python
-raise PermissionError(
-    code="PERMISSION_DENIED",
-    message=f"Permission denied: {shlex.join(cmd)}",
-    hint=f"Run with elevated privileges: sudo {shlex.join(cmd)}"
-)
-```
-
-### Input Validation
-
-Validate all external input. Use Pydantic models:
-
-```python
-class ScanRequest(BaseModel):
-    timeout: float = Field(ge=1.0, le=300.0, default=8.0)
-    address: str | None = Field(pattern=r"^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$")
-```
-
-## Testing
-
-### Test Structure
+The ASCII banner appears on TTY for `--help` and `brat doctor`:
 
 ```
-tests/
-├── unit/           # Fast, no hardware
-├── integration/    # May need mocks
-└── conftest.py     # Shared fixtures
+ ____  ____      _  _____
+| __ )|  _ \    / \|_   _|
+|  _ \| |_) |  / _ \ | |
+| |_) |  _ <  / ___ \| |
+|____/|_| \_\/_/   \_\_|
+  v0.5.0 - BLE Recon & Attack Toolkit
+  scanning for trouble
 ```
 
-### Naming
+The banner is suppressed when:
+- `--plain` flag is passed
+- `NO_COLOR` environment variable is set
+- `BRAT_PLAIN` environment variable is set
+- Output is not a TTY
 
-```python
-def test_discover_adapters_returns_list():
-    ...
+## Voice
 
-def test_scan_timeout_raises_on_invalid():
-    ...
-```
+BRAT has a bratty, playful personality in human-readable output.
+JSON output is always neutral and professional.
 
-### Coverage
+### Rules
 
-Target ≥85% on:
-- core/
-- model/
-- backends/replay.py
-- backends/virtual.py
-- hw/
+1. **Deterministic**: One fixed line per situation, no randomness
+2. **Fact + Fix**: Every attitude line is followed by the plain fact AND the fix
+3. **Error format**: `error[CODE]: what failed`
+4. **Plain mode**: `--plain`, `NO_COLOR`, `BRAT_PLAIN`, or non-TTY suppresses all attitude
 
-## Git
+### Attitude Lines
 
-### Commits
-
-Imperative mood, 72 chars max first line:
-
-```
-Add adapter setup command with static address
-
-Implements btmgmt static-addr for Zephyr dongles. Addresses are
-deterministic from stable_id using SHA-256.
-```
-
-### Branches
-
-- `main`: Release-ready
-- `foundation`: SPEC-00 development
-- `feature/*`: Feature branches
-
-## Error Handling
-
-### Error Hierarchy
-
-```
-BratError
-├── UsageError (exit 2)
-├── AdapterError (exit 3)
-├── PermissionError (exit 4)
-├── TargetError (exit 5)
-└── SafetyError (exit 6)
-```
+| Situation | Attitude | Fact | Fix |
+|-----------|----------|------|-----|
+| Doctor all good | "looking healthy! time to cause trouble." | "Tier N: all checks passed" | - |
+| Doctor problems | "we've got some issues to sort out." | "Tier N: some issues found" | - |
+| No adapters | "no ears to listen with!" | "No adapters found." | "Plug in a BLE adapter, then run: brat adapter list" |
+| Scan start | "listening for whispers in the radio..." | "Scanning..." | - |
+| Scan empty | "nothing out there. too quiet." | "No devices found." | "Try scanning longer: brat scan -t 30" |
+| Connect success | "we're in!" | "Connected to {address}" | - |
+| Connect fail | "left on read." | "Connection failed" | - |
 
 ### Error Messages
 
-Include a hint when actionable:
+Errors use the format `error[CODE]: what failed`:
 
-```python
-raise UsageError(
-    code="INVALID_FORMAT",
-    message=f"Invalid format: {fmt}",
-    hint="Valid formats: text, json, jsonl"
-)
 ```
+error[NO_PERMISSION]: btmgmt info denied on hci0
+  hint: Run with elevated privileges: sudo btmgmt --index hci0 info
+
+error[ADAPTER_NOT_FOUND]: No adapter matching 'hci5'
+  hint: Run: brat adapter list
+```
+
+### Warning Messages
+
+```
+warning: Adapter hci0 has zero address
+  hint: Run: brat adapter setup hci0
+```
+
+## Examples
+
+### Doctor Output (TTY, with attitude)
+
+```
+ ____  ____      _  _____
+| __ )|  _ \    / \|_   _|
+|  _ \| |_) |  / _ \ | |
+| |_) |  _ <  / ___ \| |
+|____/|_| \_\/_/   \_\_|
+  v0.5.0 - BLE Recon & Attack Toolkit
+  scanning for trouble
+
+ENVIRONMENT
+  Kernel:  Linux 6.12.38+kali-arm64
+  Python:  3.13.14
+  BlueZ:   bluetoothctl: 5.85
+  bleak:   3.1.0
+  bumble:  0.0.236
+  bless:   0.3.0
+
+ADAPTERS
+  hci0: AA:BB:CC:DD:EE:FF (usb) powered=on stable_id=usb:0bda:8771:ABC
+
+PROBLEMS
+  None
+
+TIER
+  Tier 1
+
+READY FOR
+  ready   scan
+  ready   enum
+  ready   posture
+  ready   clone
+  ready   drive
+  blocked impersonate (run uv sync --extra peripheral)
+  blocked inject (run uv sync --extra peripheral)
+
+RELAY CHECKS
+  Single-adapter relay: supported
+    controller reports multi-role and extended advertising
+    le_multi_role: True
+      source: Adapter roles (D-Bus Adapter1.Roles or btmgmt info)
+    ext_adv: True
+      source: LE features (D-Bus LEAdvertisingManager1.SupportedFeatures)
+
+looking healthy! time to cause trouble.
+```
+
+### Doctor Output (--plain)
+
+```
+ENVIRONMENT
+  Kernel:  Linux 6.12.38+kali-arm64
+  Python:  3.13.14
+  BlueZ:   bluetoothctl: 5.85
+  bleak:   3.1.0
+  bumble:  0.0.236
+  bless:   0.3.0
+
+ADAPTERS
+  hci0: AA:BB:CC:DD:EE:FF (usb) powered=on stable_id=usb:0bda:8771:ABC
+
+PROBLEMS
+  None
+
+TIER
+  Tier 1
+
+READY FOR
+  ready   scan
+  ready   enum
+  ready   posture
+  ready   clone
+  ready   drive
+  blocked impersonate (run uv sync --extra peripheral)
+  blocked inject (run uv sync --extra peripheral)
+
+RELAY CHECKS
+  Single-adapter relay: supported
+    controller reports multi-role and extended advertising
+```
+
+### Error Output
+
+```
+error[NO_ADAPTERS]: No BLE adapters found
+  hint: Plug in a USB BLE adapter, then run: brat adapter list
+```
+
+### Empty State
+
+```
+no ears to listen with! No adapters found.
+  fix: Plug in a BLE adapter, then run: brat adapter list
+```
+
+## JSON Output
+
+JSON output has no attitude, no colors, no banner:
+
+```json
+{
+  "environment": {
+    "kernel": "Linux 6.12.38+kali-arm64",
+    "python": "3.13.14",
+    "bleak": "3.1.0"
+  },
+  "adapters": [],
+  "problems": [{
+    "code": "NO_ADAPTERS",
+    "message": "No BLE adapters found",
+    "hint": "Plug in a USB BLE adapter"
+  }],
+  "tier": 0
+}
+```
+
+## Accessibility
+
+- All colors have sufficient contrast (WCAG AA)
+- Errors go to stderr (can be piped separately)
+- `--plain` removes all styling for screen readers
+- `NO_COLOR` respected per convention

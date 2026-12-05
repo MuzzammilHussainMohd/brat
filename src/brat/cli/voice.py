@@ -3,21 +3,24 @@
 §11: All bratty attitude lines live here. Plain mode and JSON
 suppress them entirely. TTY banner on help/doctor only.
 
-The accent color is [cyan] for highlights, [magenta] for BRAT's voice.
+Deterministic: one fixed line per situation, no randomness.
+Every attitude line is followed by the plain fact AND the fix.
+Error format: error[CODE]: what failed
+
+Accent color: cyan (#00ffff)
 """
 
 from __future__ import annotations
 
 import os
-import random
 import sys
 
 # =============================================================================
 # Theme colors
 # =============================================================================
 
-ACCENT = "cyan"
-VOICE = "magenta"
+ACCENT = "cyan"  # Main accent color
+VOICE = "magenta"  # BRAT's personality
 SUCCESS = "green"
 WARNING = "yellow"
 ERROR = "red"
@@ -36,153 +39,53 @@ BANNER = r"""
 """
 
 TAGLINE = "BLE Recon & Attack Toolkit"
+VERSION_ATTITUDE = "scanning for trouble"
 
 # =============================================================================
-# Version / startup quips
+# Deterministic attitude lines (one per situation)
 # =============================================================================
 
-VERSION_QUIPS = [
-    "scanning for trouble",
-    "ready to cause some interference",
-    "bluetooth? more like blue-tooth-and-claw",
-    "making radios nervous since 2024",
-    "your friendly neighborhood BLE menace",
-]
+# Doctor
+DOCTOR_ALL_GOOD = "looking healthy! time to cause trouble."
+DOCTOR_PROBLEMS = "we've got some issues to sort out."
+DOCTOR_NO_ADAPTERS = "no ears to listen with!"
+
+# Scan
+SCAN_START = "listening for whispers in the radio..."
+SCAN_FOUND = "found you!"
+SCAN_DONE = "that's the neighborhood."
+SCAN_EMPTY = "nothing out there. too quiet."
+
+# Connect
+CONNECT_START = "sliding into their DMs..."
+CONNECT_SUCCESS = "we're in!"
+CONNECT_FAIL = "left on read."
+
+# Enumerate
+ENUM_START = "let's see what they've got..."
+ENUM_DONE = "catalogued!"
+
+# Empty states
+EMPTY_ADAPTERS = "no ears to listen with!"
+EMPTY_RUNS = "no runs yet. go make some trouble first."
 
 # =============================================================================
-# Doctor quips
+# Plain mode state (can be set by --plain flag)
 # =============================================================================
 
-DOCTOR_ALL_GOOD = [
-    "looking healthy! time to cause trouble.",
-    "all systems go. let's make some noise.",
-    "you're cleared for mischief.",
-    "ready to rumble.",
-]
-
-DOCTOR_PROBLEMS = [
-    "we've got some issues to sort out.",
-    "not quite ready for prime time.",
-    "few things need attention first.",
-    "some assembly required.",
-]
-
-DOCTOR_NO_ADAPTERS = [
-    "no ears to listen with!",
-    "where's my radio?!",
-    "plug in an adapter, human.",
-    "can't snoop without hardware.",
-]
-
-# =============================================================================
-# Scan quips
-# =============================================================================
-
-SCAN_START = [
-    "listening for whispers in the radio...",
-    "ears perked, antenna twitching...",
-    "let's see who's chatty today...",
-    "time to eavesdrop on some peripherals...",
-]
-
-SCAN_FOUND = [
-    "found you!",
-    "oh hello there...",
-    "gotcha!",
-    "peek-a-boo!",
-]
-
-SCAN_DONE = [
-    "that's the neighborhood.",
-    "done snooping (for now).",
-    "radio silence. for now.",
-    "my work here is done.",
-]
-
-# =============================================================================
-# Connect quips
-# =============================================================================
-
-CONNECT_START = [
-    "sliding into their DMs...",
-    "extending a friendly paw...",
-    "knocking on their door...",
-]
-
-CONNECT_SUCCESS = [
-    "we're in!",
-    "they said yes!",
-    "access granted.",
-    "new friend acquired.",
-]
-
-CONNECT_FAIL = [
-    "left on read.",
-    "rejected!",
-    "they're playing hard to get.",
-    "connection denied.",
-]
-
-# =============================================================================
-# Enumerate quips
-# =============================================================================
-
-ENUM_START = [
-    "let's see what they've got...",
-    "inventory time!",
-    "time to go through their stuff...",
-]
-
-ENUM_DONE = [
-    "catalogued!",
-    "that's everything they're sharing.",
-    "inventory complete.",
-]
-
-# =============================================================================
-# Error quips
-# =============================================================================
-
-ERROR_GENERIC = [
-    "well that didn't work.",
-    "oops.",
-    "not my finest moment.",
-    "blame the hardware.",
-]
-
-# =============================================================================
-# Empty state quips
-# =============================================================================
-
-EMPTY_SCAN = [
-    "nothing out there. too quiet.",
-    "radio silence. suspicious.",
-    "either everyone's hiding or the adapter's sulking.",
-]
-
-EMPTY_ADAPTERS = [
-    "no adapters found. plug something in!",
-    "where's my hardware?",
-    "can't do much without an antenna.",
-]
-
-EMPTY_RUNS = [
-    "no runs yet. go make some trouble first.",
-    "clean slate. time to fill it up.",
-]
-
-# =============================================================================
-# Helpers
-# =============================================================================
+_plain_mode: bool = False
 
 
-def quip(category: list[str]) -> str:
-    """Pick a random quip from a category."""
-    return random.choice(category)
+def set_plain_mode(enabled: bool) -> None:
+    """Set plain mode from --plain flag."""
+    global _plain_mode
+    _plain_mode = enabled
 
 
 def is_plain_mode() -> bool:
     """Check if plain mode is active (no color, no attitude)."""
+    if _plain_mode:
+        return True
     if os.environ.get("NO_COLOR", "") != "":
         return True
     if os.environ.get("BRAT_PLAIN", "") != "":
@@ -205,6 +108,11 @@ def should_show_attitude() -> bool:
     return is_tty() and not is_plain_mode()
 
 
+# =============================================================================
+# Formatters
+# =============================================================================
+
+
 def banner_text(version: str) -> str:
     """Generate the startup banner."""
     if not should_show_banner():
@@ -213,46 +121,91 @@ def banner_text(version: str) -> str:
     lines = [
         f"[{ACCENT}]{BANNER.strip()}[/{ACCENT}]",
         f"  v{version} - {TAGLINE}",
-        f"  [{VOICE}]{quip(VERSION_QUIPS)}[/{VOICE}]",
+        f"  [{VOICE}]{VERSION_ATTITUDE}[/{VOICE}]",
     ]
     return "\n".join(lines)
 
 
-def attitude(message: str, category: list[str] | None = None) -> str:
-    """Add attitude to a message if appropriate.
+def format_error(code: str, message: str, hint: str | None = None) -> str:
+    """Format error message per §11.
 
-    If category is provided, appends a random quip.
+    Format: error[CODE]: what failed
+    Then hint on next line.
     """
-    if not should_show_attitude():
-        return message
-    if category:
-        return f"{message} [{VOICE}]{quip(category)}[/{VOICE}]"
-    return message
+    if is_plain_mode():
+        lines = [f"error[{code}]: {message}"]
+        if hint:
+            lines.append(f"  hint: {hint}")
+        return "\n".join(lines)
+
+    lines = [f"[{ERROR}]error[{code}][/{ERROR}]: {message}"]
+    if hint:
+        lines.append(f"  [{DIM}]hint:[/{DIM}] {hint}")
+    return "\n".join(lines)
+
+
+def format_warning(message: str, hint: str | None = None) -> str:
+    """Format warning message."""
+    if is_plain_mode():
+        lines = [f"warning: {message}"]
+        if hint:
+            lines.append(f"  hint: {hint}")
+        return "\n".join(lines)
+
+    lines = [f"[{WARNING}]warning:[/{WARNING}] {message}"]
+    if hint:
+        lines.append(f"  [{DIM}]hint:[/{DIM}] {hint}")
+    return "\n".join(lines)
+
+
+def with_attitude(fact: str, attitude: str, fix: str | None = None) -> str:
+    """Format message with attitude, fact, and fix.
+
+    Per §11: every attitude line is followed by the plain fact AND the fix.
+    """
+    if is_plain_mode():
+        lines = [fact]
+        if fix:
+            lines.append(f"  fix: {fix}")
+        return "\n".join(lines)
+
+    lines = [f"[{VOICE}]{attitude}[/{VOICE}] {fact}"] if should_show_attitude() else [fact]
+
+    if fix:
+        lines.append(f"  [{DIM}]fix:[/{DIM}] {fix}")
+    return "\n".join(lines)
 
 
 def doctor_summary(all_good: bool, tier: int) -> str:
     """Generate doctor summary with attitude."""
-    if not should_show_attitude():
-        if all_good:
-            return f"Tier {tier}: all checks passed"
-        return f"Tier {tier}: some issues found"
-
     if all_good:
-        return f"[{SUCCESS}]Tier {tier}[/{SUCCESS}]: [{VOICE}]{quip(DOCTOR_ALL_GOOD)}[/{VOICE}]"
-    return f"[{WARNING}]Tier {tier}[/{WARNING}]: [{VOICE}]{quip(DOCTOR_PROBLEMS)}[/{VOICE}]"
+        attitude = DOCTOR_ALL_GOOD
+        fact = f"Tier {tier}: all checks passed"
+    else:
+        attitude = DOCTOR_PROBLEMS
+        fact = f"Tier {tier}: some issues found"
 
-
-def error_with_hint(message: str, hint: str | None = None) -> tuple[str, str | None]:
-    """Format error message with optional hint."""
     if is_plain_mode():
-        return message, hint
-    formatted = f"[{ERROR}]error:[/{ERROR}] {message}"
-    hint_formatted = f"[{DIM}]hint:[/{DIM}] {hint}" if hint else None
-    return formatted, hint_formatted
+        return fact
+    if should_show_attitude():
+        color = SUCCESS if all_good else WARNING
+        return f"[{color}]{fact}[/{color}] [{VOICE}]{attitude}[/{VOICE}]"
+    return fact
 
 
-def empty_state(category: list[str]) -> str:
-    """Generate empty state message with attitude."""
-    if not should_show_attitude():
-        return category[0].split(".")[0]  # First sentence, no attitude
-    return f"[{DIM}]{quip(category)}[/{DIM}]"
+def empty_adapters() -> str:
+    """Message when no adapters found."""
+    return with_attitude(
+        fact="No adapters found.",
+        attitude=EMPTY_ADAPTERS,
+        fix="Plug in a BLE adapter, then run: brat adapter list",
+    )
+
+
+def empty_scan() -> str:
+    """Message when scan finds nothing."""
+    return with_attitude(
+        fact="No devices found.",
+        attitude=SCAN_EMPTY,
+        fix="Try scanning longer: brat scan -t 30",
+    )

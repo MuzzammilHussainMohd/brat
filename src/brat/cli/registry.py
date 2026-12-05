@@ -74,6 +74,7 @@ def doctor_cmd() -> None:
     - Problems: §7.2 codes + hints
     - Tier: 0/1/2 based on hardware
     - Ready-for: commands with blocked items showing uv sync hint
+    - Per-adapter relay checks with sources
     """
     from ..commands.doctor import run_checks
     from ..hw import assess_tier, discover_adapters
@@ -87,7 +88,6 @@ def doctor_cmd() -> None:
         SUCCESS,
         WARNING,
         banner_text,
-        quip,
         should_show_attitude,
         should_show_banner,
     )
@@ -202,7 +202,11 @@ def doctor_cmd() -> None:
     console.print(f"  bumble:  {env_info['bumble']}")
     bless_status = env_info["bless"]
     if bless_status == "not installed":
-        console.print(f"  bless:   [{DIM}]{bless_status}[/{DIM}]" if not plain else f"  bless:   {bless_status} (info: run uv sync --extra peripheral)")
+        console.print(
+            f"  bless:   [{DIM}]{bless_status}[/{DIM}]"
+            if not plain
+            else f"  bless:   {bless_status} (info: run uv sync --extra peripheral)"
+        )
     else:
         console.print(f"  bless:   {bless_status}")
     console.print()
@@ -210,15 +214,21 @@ def doctor_cmd() -> None:
     # Adapters section
     console.print(f"[{ACCENT}]ADAPTERS[/{ACCENT}]" if not plain else "ADAPTERS")
     if not adapters:
-        attitude = f" [{DIM}]{quip(DOCTOR_NO_ADAPTERS)}[/{DIM}]" if should_show_attitude() else ""
-        console.print(f"  [{WARNING}]No adapters found[/{WARNING}]{attitude}" if not plain else "  No adapters found")
+        attitude = f" [{DIM}]{DOCTOR_NO_ADAPTERS}[/{DIM}]" if should_show_attitude() else ""
+        console.print(
+            f"  [{WARNING}]No adapters found[/{WARNING}]{attitude}"
+            if not plain
+            else "  No adapters found. Plug in a BLE adapter, then run: brat adapter list"
+        )
     else:
         for a in adapters:
             addr = a.address.value if a.address else "none"
             powered = f"[{SUCCESS}]on[/{SUCCESS}]" if a.powered else f"[{DIM}]off[/{DIM}]"
             if plain:
                 powered = "on" if a.powered else "off"
-            console.print(f"  {a.index}: {addr} ({a.bus}) powered={powered} stable_id={a.stable_id}")
+            console.print(
+                f"  {a.index}: {addr} ({a.bus}) powered={powered} stable_id={a.stable_id}"
+            )
     console.print()
 
     # Problems section
@@ -227,16 +237,26 @@ def doctor_cmd() -> None:
         console.print(f"  [{SUCCESS}]None[/{SUCCESS}]" if not plain else "  None")
     else:
         for p in problems:
-            console.print(f"  [{ERROR}]{p['code']}[/{ERROR}]: {p['message']}" if not plain else f"  {p['code']}: {p['message']}")
+            console.print(
+                f"  [{ERROR}]{p['code']}[/{ERROR}]: {p['message']}"
+                if not plain
+                else f"  {p['code']}: {p['message']}"
+            )
             if p["hint"]:
-                console.print(f"    [{DIM}]hint:[/{DIM}] {p['hint']}" if not plain else f"    hint: {p['hint']}")
+                console.print(
+                    f"    [{DIM}]hint:[/{DIM}] {p['hint']}"
+                    if not plain
+                    else f"    hint: {p['hint']}"
+                )
     console.print()
 
     # Tier section
     tier_val = tier_info.tier.value
     console.print(f"[{ACCENT}]TIER[/{ACCENT}]" if not plain else "TIER")
     tier_color = SUCCESS if tier_val >= 1 else WARNING
-    console.print(f"  [{tier_color}]Tier {tier_val}[/{tier_color}]" if not plain else f"  Tier {tier_val}")
+    console.print(
+        f"  [{tier_color}]Tier {tier_val}[/{tier_color}]" if not plain else f"  Tier {tier_val}"
+    )
     if tier_info.issues:
         for issue in tier_info.issues:
             console.print(f"    [{DIM}]{issue}[/{DIM}]" if not plain else f"    {issue}")
@@ -246,30 +266,46 @@ def doctor_cmd() -> None:
     console.print(f"[{ACCENT}]READY FOR[/{ACCENT}]" if not plain else "READY FOR")
     for rf in ready_for:
         if rf["ready"]:
-            console.print(f"  [{SUCCESS}]ready[/{SUCCESS}]   {rf['command']}" if not plain else f"  ready   {rf['command']}")
+            console.print(
+                f"  [{SUCCESS}]ready[/{SUCCESS}]   {rf['command']}"
+                if not plain
+                else f"  ready   {rf['command']}"
+            )
         else:
             blocked = rf["blocked_by"] or "unknown"
-            console.print(f"  [{WARNING}]blocked[/{WARNING}] {rf['command']} [{DIM}]({blocked})[/{DIM}]" if not plain else f"  blocked {rf['command']} ({blocked})")
+            console.print(
+                f"  [{WARNING}]blocked[/{WARNING}] {rf['command']} [{DIM}]({blocked})[/{DIM}]"
+                if not plain
+                else f"  blocked {rf['command']} ({blocked})"
+            )
     console.print()
 
     # Relay checks section
     console.print(f"[{ACCENT}]RELAY CHECKS[/{ACCENT}]" if not plain else "RELAY CHECKS")
     console.print(f"  Single-adapter relay: {tier_info.single_adapter_relay}")
     if tier_info.relay_reason:
-        console.print(f"    [{DIM}]{tier_info.relay_reason}[/{DIM}]" if not plain else f"    {tier_info.relay_reason}")
+        console.print(
+            f"    [{DIM}]{tier_info.relay_reason}[/{DIM}]"
+            if not plain
+            else f"    {tier_info.relay_reason}"
+        )
     for rcheck in relay_checks_data[:4]:  # Show first 4 checks
         val_str = str(rcheck["value"]) if rcheck["value"] is not None else "unknown"
         console.print(f"    {rcheck['name']}: {val_str}")
-        console.print(f"      [{DIM}]source: {rcheck['source']}[/{DIM}]" if not plain else f"      source: {rcheck['source']}")
+        console.print(
+            f"      [{DIM}]source: {rcheck['source']}[/{DIM}]"
+            if not plain
+            else f"      source: {rcheck['source']}"
+        )
     console.print()
 
     # Summary with attitude
     all_good = not problems and tier_val >= 1
     if should_show_attitude():
         if all_good:
-            console.print(f"[{SUCCESS}]{quip(DOCTOR_ALL_GOOD)}[/{SUCCESS}]")
+            console.print(f"[{SUCCESS}]{DOCTOR_ALL_GOOD}[/{SUCCESS}]")
         else:
-            console.print(f"[{WARNING}]{quip(DOCTOR_PROBLEMS)}[/{WARNING}]")
+            console.print(f"[{WARNING}]{DOCTOR_PROBLEMS}[/{WARNING}]")
 
 
 def scan_cmd(

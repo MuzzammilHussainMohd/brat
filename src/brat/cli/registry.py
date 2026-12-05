@@ -76,6 +76,9 @@ def doctor_cmd() -> None:
     - Ready-for: commands with blocked items showing uv sync hint
     - Per-adapter relay checks with sources
     """
+    from datetime import UTC, datetime
+    from uuid import uuid4
+
     from ..commands.doctor import run_checks
     from ..hw import assess_tier, discover_adapters
     from .voice import (
@@ -92,6 +95,8 @@ def doctor_cmd() -> None:
         should_show_banner,
     )
 
+    started = datetime.now(UTC)
+
     # Run the full doctor checks
     checks, dbus_adapters = asyncio.run(run_checks())
 
@@ -102,6 +107,8 @@ def doctor_cmd() -> None:
     # Build environment info
     import platform
     import sys as _sys
+
+    from .. import __version__
 
     env_info = {
         "kernel": f"{platform.system()} {platform.release()}",
@@ -135,13 +142,29 @@ def doctor_cmd() -> None:
         if c.name == "bluez" and c.ok:
             env_info["bluez"] = c.detail
 
-    # Build problems list
+    # Map check names to §7.2 problem codes
+    CODE_MAP = {
+        "adapter": "NO_ADAPTER",
+        "bluetoothd": "BLUETOOTHD_DOWN",
+        "rfkill": "ADAPTER_BLOCKED",
+        "adapter-address": "ZERO_PUBLIC_ADDRESS",
+        "bless": "BLESS_UNAVAILABLE",
+    }
+
+    # Build problems list per §7.2
     problems = []
+    seen_codes: set[str] = set()
     for c in checks:
         if not c.ok and not c.warn:
-            problems.append(
-                {"code": c.name.upper().replace("-", "_"), "message": c.detail, "hint": c.fix}
-            )
+            code = CODE_MAP.get(c.name, c.name.upper().replace("-", "_"))
+            # Skip "privileges" - not being root is not a problem
+            if c.name == "privileges":
+                continue
+            # Skip duplicate adapter when bluetoothd is down
+            if code == "NO_ADAPTER" and "BLUETOOTHD_DOWN" in seen_codes:
+                continue
+            seen_codes.add(code)
+            problems.append({"code": code, "message": c.detail, "hint": c.fix})
 
     # Build ready-for list from tier assessment
     ready_for = []
@@ -166,20 +189,38 @@ def doctor_cmd() -> None:
             }
         )
 
-    # JSON output
+    finished = datetime.now(UTC)
+
+    # Build data payload as dict for JSON serialization
+    data_dict = {
+        "environment": env_info,
+        "adapters": [a.model_dump() for a in adapters],
+        "problems": problems,
+        "tier": tier_info.tier.value,
+        "ready_for": ready_for,
+        "relay_checks": relay_checks_data,
+        "single_adapter_relay": tier_info.single_adapter_relay,
+    }
+
+    # JSON output - use Envelope structure
     if state.output.is_json:
         import json
 
-        output = {
-            "environment": env_info,
-            "adapters": [a.model_dump() for a in adapters],
-            "problems": problems,
-            "tier": tier_info.tier.value,
-            "ready_for": ready_for,
-            "relay_checks": relay_checks_data,
-            "single_adapter_relay": tier_info.single_adapter_relay,
+        envelope_dict: dict[str, Any] = {
+            "schema": "brat.result/1",
+            "tool": {"name": "brat", "version": __version__},
+            "command": "doctor",
+            "run_id": str(uuid4()),
+            "started_at": started.isoformat(),
+            "finished_at": finished.isoformat(),
+            "status": "ok" if not problems else "partial",
+            "adapter": None,
+            "data": data_dict,
+            "findings": [],
+            "warnings": [],
+            "errors": [],
         }
-        state.output.console.print(json.dumps(output, indent=2, default=str))
+        state.output.console.print(json.dumps(envelope_dict, indent=2, default=str))
         return
 
     # Text output

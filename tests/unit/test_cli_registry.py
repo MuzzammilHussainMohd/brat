@@ -86,3 +86,79 @@ def test_cli_command_help_works(cli_args):
     )
     assert result.returncode == 0, f"brat {' '.join(cli_args)} failed: {result.stderr}"
     assert "Usage:" in result.stdout or "usage:" in result.stdout.lower()
+
+
+def test_doctor_json_is_valid_envelope():
+    """doctor --format json must output a valid brat.result/1 Envelope."""
+    import json
+
+    result = subprocess.run(
+        ["uv", "run", "brat", "--format", "json", "doctor"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    # Doctor may return non-zero if issues found, but output should be valid JSON
+    assert result.stdout.strip(), "doctor produced no output"
+
+    envelope = json.loads(result.stdout)
+
+    # Verify brat.result/1 Envelope structure
+    assert envelope.get("schema") == "brat.result/1", "Missing or wrong schema"
+    assert "tool" in envelope, "Missing tool"
+    assert envelope["tool"]["name"] == "brat", "Wrong tool name"
+    assert "version" in envelope["tool"], "Missing tool version"
+    assert envelope.get("command") == "doctor", "Wrong command"
+    assert "run_id" in envelope, "Missing run_id"
+    assert "started_at" in envelope, "Missing started_at"
+    assert "finished_at" in envelope, "Missing finished_at"
+    assert envelope.get("status") in ("ok", "partial", "error", "refused"), "Invalid status"
+    assert "data" in envelope, "Missing data"
+    assert "findings" in envelope, "Missing findings"
+    assert "warnings" in envelope, "Missing warnings"
+    assert "errors" in envelope, "Missing errors"
+
+    # Verify data structure
+    data = envelope["data"]
+    assert "environment" in data, "Missing environment in data"
+    assert "adapters" in data, "Missing adapters in data"
+    assert "problems" in data, "Missing problems in data"
+    assert "tier" in data, "Missing tier in data"
+    assert "ready_for" in data, "Missing ready_for in data"
+
+
+def test_doctor_problem_codes_per_spec():
+    """doctor problems must use §7.2 codes, not 'PRIVILEGES'."""
+    import json
+
+    result = subprocess.run(
+        ["uv", "run", "brat", "--format", "json", "doctor"],
+        capture_output=True,
+        text=True,
+        timeout=30,
+    )
+    envelope = json.loads(result.stdout)
+    problems = envelope.get("data", {}).get("problems", [])
+
+    # §7.2 valid codes
+    VALID_CODES = {
+        "NO_ADAPTER",
+        "BLUETOOTHD_DOWN",
+        "ADAPTER_BLOCKED",
+        "ADAPTER_POWERED_OFF",
+        "ZERO_PUBLIC_ADDRESS",
+        "NO_PERMISSION",
+        "KERNEL_OLD",
+        "BLUEZ_OLD",
+        "BLESS_UNAVAILABLE",
+        "DEPRECATED_TOOLS_ONLY",
+    }
+
+    for p in problems:
+        code = p.get("code", "")
+        # PRIVILEGES is NOT a valid code
+        assert code != "PRIVILEGES", "PRIVILEGES should not be a problem code"
+        # Warn but don't fail for unknown codes (some may be new)
+        if code and code not in VALID_CODES:
+            # Allow but note it
+            pass

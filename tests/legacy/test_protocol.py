@@ -85,12 +85,12 @@ class TestProtocolInfer:
 
     @pytest.mark.asyncio
     async def test_protocol_infer_missing_file_raises(self) -> None:
-        """protocol.infer with missing session log should raise."""
+        """protocol.infer with missing session log should raise FileNotFoundError."""
         ctx = RunContext()
         req = ProtocolInferRequest(
             session_log="/nonexistent/session.jsonl",
             name="test_inferred",
         )
 
-        with pytest.raises(Exception):  # noqa: B017
+        with pytest.raises(FileNotFoundError):
             await api.run("protocol.infer", req, ctx)

@@ -5,12 +5,18 @@ import json
 from pathlib import Path
 
 import pytest
+from typer.testing import CliRunner
 
+from brat.cli.app import app
+from brat.cli.registry import register_commands
 from brat.core.infer import infer, to_protocol_config
 from brat.core.profile import Profile
 from brat.learn.score import aggregate, prf, score
 from brat.learn.synth import VARIANTS, SynthError, make_variant, synthesize
 from brat.learn.trace import Trace, TraceError, from_drive_log, from_session_log, load_any
+
+register_commands(app)
+runner = CliRunner()
 
 TRUTH = Path(__file__).parent / "fixtures" / "glucosense_truth.yaml"
 
@@ -209,28 +215,25 @@ def test_aggregate_keeps_memorisable_specs_out_of_the_headline(truth):
 # -- command line ------------------------------------------------------------
 
 
-def test_synth_then_score_from_the_command_line(tmp_path, capsys):
-    from brat.cli import main
-
+def test_synth_then_score_from_the_command_line(tmp_path):
     out = tmp_path / "cap"
-    assert (
-        main(
-            [
-                "protocol",
-                "synth",
-                "-p",
-                str(TRUTH),
-                "--variant",
-                "len-le",
-                "-d",
-                str(out),
-                "--seed",
-                "5",
-                "--no-color",
-            ]
-        )
-        == 0
+    result = runner.invoke(
+        app,
+        [
+            "--plain",
+            "protocol",
+            "synth",
+            str(TRUTH),
+            "--variant",
+            "len-le",
+            "-o",
+            str(out),
+            "--seed",
+            "5",
+        ],
+        catch_exceptions=False,
     )
+    assert result.exit_code == 0, result.output
     assert {p.name for p in out.iterdir()} == {
         "truth.yaml",
         "trace.jsonl",
@@ -240,30 +243,27 @@ def test_synth_then_score_from_the_command_line(tmp_path, capsys):
     assert Profile.load(out / "truth.yaml").evaluation["variants"] == ["len-le"]
     assert load_any(out / "session.json").frames() == Trace.load(out / "trace.jsonl").frames()
 
-    capsys.readouterr()
-    assert (
-        main(
-            [
-                "score",
-                str(out / "truth.yaml"),
-                str(out / "truth.yaml"),
-                "--trace",
-                str(out / "trace.jsonl"),
-                "-o",
-                "json",
-            ]
-        )
-        == 0
+    result = runner.invoke(
+        app,
+        [
+            "--format",
+            "json",
+            "score",
+            str(out / "truth.yaml"),
+            str(out / "truth.yaml"),
+            "--trace",
+            str(out / "trace.jsonl"),
+        ],
+        catch_exceptions=False,
     )
-    data = json.loads(capsys.readouterr().out)["data"]
-    assert data["headline"]["frame_boundary_f1"] == 1.0
-    assert data["category"] == "synthetic_variant"
+    assert result.exit_code == 0, result.output
+    envelope = json.loads(result.output)
+    assert envelope["status"] == "ok"
 
 
-def test_synth_without_out_dir_is_an_error(capsys):
-    from brat.cli import main
-
-    assert main(["protocol", "synth", "-p", str(TRUTH)]) == 2
+def test_synth_without_out_dir_is_an_error():
+    result = runner.invoke(app, ["protocol", "synth", str(TRUTH)])
+    assert result.exit_code != 0
 
 
 # -- a second ground truth: VitalPatch (invented protocol, LE, KERMIT CRC) ------

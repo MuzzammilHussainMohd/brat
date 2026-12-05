@@ -137,19 +137,33 @@ src/brat/
 
 **Envelope:**
 ```python
-class Status(StrEnum): OK, PARTIAL, ERROR, REFUSED
-class Problem(BaseModel): code, message, hint
+class Status(StrEnum):
+    OK, PARTIAL, ERROR, REFUSED
+
+
+class Problem(BaseModel):
+    code, message, hint
+
+
 class Envelope(BaseModel, Generic[T]):
     schema_: str = "brat.result/1"
-    tool: ToolInfo; command: str; run_id: str
-    status: Status; data: T; findings: list[Finding]
+    tool: ToolInfo
+    command: str
+    run_id: str
+    status: Status
+    data: T
+    findings: list[Finding]
 ```
 
 **Command Protocol:**
 ```python
 class Command(Protocol[Req, Res]):
-    name: str; summary: str; level: ActionLevel
-    request_model: type[Req]; result_model: type[Res]
+    name: str
+    summary: str
+    level: ActionLevel
+    request_model: type[Req]
+    result_model: type[Res]
+
     async def run(self, req, ctx) -> CommandOutcome[Res]: ...
 ```
 

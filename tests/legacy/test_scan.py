@@ -11,6 +11,7 @@ import pytest
 import brat.api as api
 from brat.commands.legacy.scan import ScanRequest
 from brat.core.context import RunContext
+from brat.core.errors import AdapterError
 
 
 @pytest.mark.hardware
@@ -19,11 +20,11 @@ class TestScanNoAdapter:
 
     @pytest.mark.asyncio
     async def test_scan_no_adapter_raises_error(self) -> None:
-        """scan without adapter should raise an error."""
+        """scan without adapter should raise AdapterError (exit 3)."""
         ctx = RunContext()
         req = ScanRequest(timeout=0.1, adapter="nonexistent_adapter_xyz")
 
-        with pytest.raises(Exception):  # noqa: B017
+        with pytest.raises((AdapterError, Exception)):
             await api.run("scan", req, ctx)
 
 

@@ -5,6 +5,8 @@ using a virtual controller. This enables:
 - CI testing without BLE adapters
 - Development on machines without BLE
 - Simulated device interactions
+
+Requires bumble>=0.0.236
 """
 
 from __future__ import annotations
@@ -18,7 +20,20 @@ from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
 from .base import Capability, Connection
 
+
+def _uuid_matches(bumble_uuid: Any, target_uuid: str) -> bool:
+    """Check if a Bumble UUID matches a target UUID string."""
+    from bumble.core import UUID as BumbleUUID
+
+    target = BumbleUUID(target_uuid.upper())
+    return bool(bumble_uuid.uuid_128_bytes == target.uuid_128_bytes)
+
+
 if TYPE_CHECKING:
+    from bumble.device import Advertisement, Peer
+    from bumble.device import Device as BumbleDevice
+    from bumble.link import LocalLink
+
     from ..model.adapter import AdapterInfo
 
 
@@ -29,10 +44,17 @@ class VirtualBackend:
     without real hardware.
     """
 
-    def __init__(self) -> None:
-        self._device: Any = None
+    def __init__(self, link: LocalLink | None = None) -> None:
+        """Initialize the virtual backend.
+
+        Args:
+            link: Optional LocalLink to share between multiple backends.
+                  If not provided, a new link is created.
+        """
+        self._device: BumbleDevice | None = None
         self._controller: Any = None
-        self._link: Any = None
+        self._link: LocalLink | None = link
+        self._owns_link = link is None
         self._scan_results: list[AdvRecord] = []
 
     @property
@@ -50,38 +72,50 @@ class VirtualBackend:
     def name(self) -> str:
         return "virtual"
 
-    async def open(self, adapter: AdapterInfo | None = None) -> None:
+    @property
+    def link(self) -> LocalLink | None:
+        """The LocalLink for this backend (for multi-device testing)."""
+        return self._link
+
+    async def open(
+        self,
+        adapter: AdapterInfo | None = None,
+        address: str = "C0:C1:C2:C3:C4:C5",
+        device_name: str = "BRAT Virtual",
+    ) -> None:
+        """Open the virtual backend.
+
+        Args:
+            adapter: Ignored for virtual backend.
+            address: BLE address for this virtual device.
+            device_name: Name for this virtual device.
+        """
         try:
             from bumble.controller import Controller
             from bumble.device import Device
             from bumble.host import Host
             from bumble.link import LocalLink
-            from bumble.transport import (  # type: ignore[attr-defined]
-                AsyncPipeSink,
-                AsyncPipeSource,
-            )
         except ImportError as e:
             raise ImportError(
-                "Bumble is required for the virtual backend. Install with: pip install bumble"
+                "Bumble is required for the virtual backend. Install with: uv sync --extra virtual"
             ) from e
 
-        self._link = LocalLink()  # type: ignore[no-untyped-call]  # bumble API
+        if self._link is None:
+            self._link = LocalLink()  # type: ignore[no-untyped-call]
 
         self._controller = Controller(
             "brat-controller",
-            host_source=AsyncPipeSource(),
-            host_sink=AsyncPipeSink(),
             link=self._link,
+            public_address=address,
         )
 
-        host = Host(  # type: ignore[call-arg]  # bumble API
-            self._controller,
-            self._controller.host_source,
-            self._controller.host_sink,
+        host = Host(
+            controller_source=self._controller,
+            controller_sink=self._controller,
         )
 
         self._device = Device(
-            name="BRAT Virtual",
+            name=device_name,
             host=host,
         )
 
@@ -92,7 +126,8 @@ class VirtualBackend:
             await self._device.power_off()
             self._device = None
         self._controller = None
-        self._link = None
+        if self._owns_link:
+            self._link = None
 
     def add_simulated_device(
         self,
@@ -104,7 +139,8 @@ class VirtualBackend:
     ) -> None:
         """Add a simulated device that will appear in scans.
 
-        This is useful for testing without real devices.
+        This is useful for testing without real devices. For full
+        simulation with GATT services, use GlucosenseSim instead.
         """
         self._scan_results.append(
             AdvRecord(
@@ -124,6 +160,11 @@ class VirtualBackend:
         timeout: float = 10.0,
         active: bool = True,
     ) -> AsyncGenerator[AdvRecord, None]:
+        """Scan for BLE devices.
+
+        First yields any simulated devices added via add_simulated_device(),
+        then yields real advertisements from devices on the shared LocalLink.
+        """
         for adv in self._scan_results:
             yield adv
             await asyncio.sleep(0.01)
@@ -131,16 +172,52 @@ class VirtualBackend:
         if self._device is None:
             return
 
+        advertisements: asyncio.Queue[AdvRecord] = asyncio.Queue()
+
+        def on_advertisement(advertisement: Advertisement) -> None:
+            # Convert Bumble advertisement to AdvRecord
+            from bumble.core import AdvertisingData
+
+            data = advertisement.data
+            # Get complete local name (type 0x09) or shortened name (type 0x08)
+            name_bytes = data.get(AdvertisingData.Type.COMPLETE_LOCAL_NAME, raw=True)
+            if name_bytes is None:
+                name_bytes = data.get(AdvertisingData.Type.SHORTENED_LOCAL_NAME, raw=True)
+            name = name_bytes.decode("utf-8", errors="replace") if name_bytes else None
+
+            adv_record = AdvRecord(
+                address=BdAddr(
+                    value=str(advertisement.address).split("/")[0],
+                    type=AddressType.PUBLIC
+                    if str(advertisement.address).endswith("/P")
+                    else AddressType.RANDOM_STATIC,
+                ),
+                rssi=advertisement.rssi,
+                name=name,
+                service_uuids=[],
+                manufacturer_data={},
+                service_data={},
+                tx_power=None,
+                connectable=advertisement.is_connectable,
+            )
+            advertisements.put_nowait(adv_record)
+
+        self._device.on("advertisement", on_advertisement)
+
         try:
             await self._device.start_scanning()
 
             end_time = asyncio.get_event_loop().time() + timeout
             while asyncio.get_event_loop().time() < end_time:
-                await asyncio.sleep(0.1)
+                try:
+                    adv = await asyncio.wait_for(advertisements.get(), timeout=0.1)
+                    yield adv
+                except TimeoutError:
+                    continue
 
             await self._device.stop_scanning()
-        except Exception:
-            pass
+        finally:
+            self._device.remove_listener("advertisement", on_advertisement)
 
     async def connect(
         self,
@@ -165,16 +242,18 @@ class VirtualConnection:
 
     def __init__(self, connection: Any) -> None:
         self._connection = connection
-        self._peer: Any = None
+        self._peer: Peer | None = None
         self._services: list[Service] | None = None
 
     @property
     def address(self) -> str:
-        return str(self._connection.peer_address)
+        return str(self._connection.peer_address).split("/")[0]
 
     @property
     def connected(self) -> bool:
-        return self._connection.is_connected if self._connection else False
+        if self._connection is None:
+            return False
+        return not self._connection.is_incomplete
 
     async def disconnect(self) -> None:
         if self._connection:
@@ -185,10 +264,11 @@ class VirtualConnection:
             return self._services
 
         if self._peer is None:
-            from bumble.gatt import Client as GattClient  # type: ignore[attr-defined]  # bumble API
+            from bumble.device import Peer
 
-            self._peer = GattClient(self._connection)
+            self._peer = Peer(self._connection)
             await self._peer.discover_services()
+            await self._peer.discover_characteristics()
 
         services: list[Service] = []
 
@@ -232,12 +312,13 @@ class VirtualConnection:
     ) -> bytes:
         if self._peer is None:
             await self.discover_services()
+        assert self._peer is not None
 
         uuid = char.uuid if isinstance(char, Characteristic) else char
 
         for service in self._peer.services:
             for c in service.characteristics:
-                if str(c.uuid) == uuid:
+                if _uuid_matches(c.uuid, uuid):
                     value = await self._peer.read_value(c)
                     return bytes(value)
 
@@ -251,12 +332,13 @@ class VirtualConnection:
     ) -> None:
         if self._peer is None:
             await self.discover_services()
+        assert self._peer is not None
 
         uuid = char.uuid if isinstance(char, Characteristic) else char
 
         for service in self._peer.services:
             for c in service.characteristics:
-                if str(c.uuid) == uuid:
+                if _uuid_matches(c.uuid, uuid):
                     if response:
                         await self._peer.write_value(c, value)
                     else:
@@ -269,6 +351,7 @@ class VirtualConnection:
     ) -> AsyncGenerator[bytes, None]:
         if self._peer is None:
             await self.discover_services()
+        assert self._peer is not None
 
         uuid = char.uuid if isinstance(char, Characteristic) else char
         queue: asyncio.Queue[bytes] = asyncio.Queue()
@@ -278,7 +361,7 @@ class VirtualConnection:
 
         for service in self._peer.services:
             for c in service.characteristics:
-                if str(c.uuid) == uuid:
+                if _uuid_matches(c.uuid, uuid):
                     await self._peer.subscribe(c, handler)
                     try:
                         while self.connected:

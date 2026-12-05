@@ -74,10 +74,9 @@ def main() -> int:
 
     frames = []
     if args.session_log:
-        log = json.loads(open(args.session_log).read())
-        frames = [
-            bytes.fromhex(e["hex"]) for e in log["entries"] if e["direction"] == "rx"
-        ]
+        with open(args.session_log) as f:
+            log = json.loads(f.read())
+        frames = [bytes.fromhex(e["hex"]) for e in log["entries"] if e["direction"] == "rx"]
     elif args.hex:
         frames = [parse_hex("".join(args.hex))]
     else:

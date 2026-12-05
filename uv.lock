@@ -268,7 +268,7 @@ requires-dist = [
     { name = "bleak", specifier = ">=0.22" },
     { name = "bless", marker = "extra == 'peripheral'", specifier = ">=0.3.0" },
     { name = "brat-ble", extras = ["peripheral", "learn", "dev"], marker = "extra == 'all'" },
-    { name = "bumble", specifier = ">=0.0.201" },
+    { name = "bumble", specifier = "~=0.0.236" },
     { name = "import-linter", marker = "extra == 'dev'", specifier = ">=2.0" },
     { name = "jsonschema", marker = "extra == 'learn'", specifier = ">=4.18" },
     { name = "mypy", marker = "extra == 'dev'", specifier = ">=1.10" },

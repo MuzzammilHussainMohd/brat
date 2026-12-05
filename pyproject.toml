@@ -28,7 +28,7 @@ classifiers = [
 
 dependencies = [
     "bleak>=0.22",
-    "bumble>=0.0.201",
+    "bumble~=0.0.236",
     "typer>=0.12",
     "rich>=13.0",
     "pydantic>=2.0",
@@ -188,7 +188,6 @@ module = [
     "brat.core.uuids",
     "brat.hw.doctor",
     "brat.learn.*",
-    "brat._legacy_cli",
     "brat.api",
 ]
 ignore_errors = true

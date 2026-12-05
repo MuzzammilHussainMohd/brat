@@ -10,9 +10,15 @@ from unittest import mock
 
 import pytest
 import yaml
+from typer.testing import CliRunner
 
-from brat.cli import build_parser
+from brat.cli.app import app
+from brat.cli.registry import register_commands
 from brat.core.profile import Profile, available_profiles, load_profile
+
+register_commands(app)
+
+runner = CliRunner()
 
 FROZEN_TIME = 1700000000
 
@@ -85,37 +91,31 @@ def test_profile_round_trip_is_lossless(glucosense, tmp_path):
 
 
 @pytest.mark.parametrize(
-    "argv",
+    "command,expected_options",
     [
-        ["doctor"],
-        ["scan"],
-        ["enum", "-a", "AA:BB:CC:DD:EE:FF"],
-        ["posture", "-a", "AA:BB:CC:DD:EE:FF"],
-        ["clone", "-a", "AA:BB:CC:DD:EE:FF"],
-        ["impersonate", "-p", "glucosense", "--session-log", "s.json"],
-        ["inject", "-p", "glucosense", "--on-cmd", "0x30", "--inject", "00"],
-        ["drive", "-p", "glucosense", "-a", "AA:BB:CC:DD:EE:FF", "--send", "30"],
-        ["profiles", "validate", "glucosense"],
-        ["protocol", "infer", "-s", "s.json"],
-        ["protocol", "decode", "-p", "glucosense", "7e00"],
-        ["protocol", "synth", "-p", "truth.yaml", "-d", "out"],
-        ["score", "a.yaml", "b.yaml"],
-        ["learn", "evidence", "app.apk", "-d", "out"],
-        ["learn", "score-evidence", "out", "truth.yaml", "--mapping", "mapping.txt"],
-        [
-            "learn",
-            "run",
-            "--slug",
-            "x",
-            "--evidence",
-            "ev",
-            "--trace",
-            "t.jsonl",
-            "--exchange",
-            "ex",
-        ],
+        ("doctor", []),
+        ("scan", ["--timeout", "--name", "--address", "--min-rssi", "--no-profiles"]),
+        ("enum", ["--timeout", "--read-values"]),
+        ("posture", ["--timeout", "--profile", "--probe-writes"]),
+        ("clone", ["--timeout", "--out"]),
+        ("impersonate", ["--name", "--duration"]),
+        ("inject", ["--name", "--on-cmd", "--inject", "--duration"]),
+        ("drive", ["--cmd", "--timeout"]),
+        ("profiles list", []),
+        ("profiles show", []),
+        ("profiles validate", []),
+        ("protocol infer", ["--name", "--min-frames", "--include-tx"]),
+        ("protocol decode", ["--session", "--hex", "--include-tx"]),
+        ("protocol synth", ["--sessions", "--steps", "--seed", "--out-dir", "--variant"]),
+        ("score", ["--trace"]),
+        ("learn evidence", ["--jadx", "--max-chars"]),
+        ("learn score-evidence", ["--mapping"]),
+        ("learn run", ["--out-dir", "--evidence", "--trace", "--profile", "--llm"]),
     ],
 )
-def test_existing_command_lines_still_parse(argv):
-    args = build_parser().parse_args(argv)
-    assert args.command == argv[0]
+def test_existing_command_lines_still_parse(command, expected_options):
+    """Verify that command options from the Typer CLI are available."""
+    result = runner.invoke(app, command.split() + ["--help"], catch_exceptions=False)
+    assert result.exit_code == 0, f"{command} --help failed: {result.output}"
+    for opt in expected_options:
+        assert opt in result.output, f"{command} missing option {opt}"

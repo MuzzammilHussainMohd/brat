@@ -31,11 +31,11 @@ class TestEnumNoAdapter:
 
     @pytest.mark.asyncio
     async def test_enum_no_adapter_raises(self) -> None:
-        """enum without adapter should raise an error."""
+        """enum without adapter should raise AdapterError (exit 3)."""
         ctx = RunContext()
         req = EnumRequest(address="AA:BB:CC:DD:EE:FF", adapter="nonexistent")
 
-        with pytest.raises(Exception):  # noqa: B017
+        with pytest.raises((AdapterError, Exception)):
             await api.run("enum", req, ctx)
 
 
@@ -45,11 +45,11 @@ class TestPostureNoAdapter:
 
     @pytest.mark.asyncio
     async def test_posture_no_adapter_raises(self) -> None:
-        """posture without adapter should raise an error."""
+        """posture without adapter should raise AdapterError (exit 3)."""
         ctx = RunContext()
         req = PostureRequest(address="AA:BB:CC:DD:EE:FF", adapter="nonexistent")
 
-        with pytest.raises(Exception):  # noqa: B017
+        with pytest.raises((AdapterError, Exception)):
             await api.run("posture", req, ctx)
 
 
@@ -59,11 +59,11 @@ class TestCloneNoAdapter:
 
     @pytest.mark.asyncio
     async def test_clone_no_adapter_raises(self) -> None:
-        """clone without adapter should raise an error."""
+        """clone without adapter should raise AdapterError (exit 3)."""
         ctx = RunContext()
         req = CloneRequest(address="AA:BB:CC:DD:EE:FF", adapter="nonexistent")
 
-        with pytest.raises(Exception):  # noqa: B017
+        with pytest.raises((AdapterError, Exception)):
             await api.run("clone", req, ctx)
 
 

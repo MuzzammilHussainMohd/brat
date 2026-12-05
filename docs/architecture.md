@@ -93,6 +93,11 @@ Three radio backends:
 | Replay | Recorded session playback |
 | Virtual | Bumble for testing |
 
+**Note:** Legacy commands (scan, enum, posture, clone, impersonate, inject, drive)
+bypass RadioBackend and use bleak directly. The `--backend virtual` flag works
+only for rebuilt commands (adapter.*). Legacy commands will be rebuilt on
+RadioBackend in SPEC-01+.
+
 ## Running Commands
 
 CLI:

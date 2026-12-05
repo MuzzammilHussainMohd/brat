@@ -8,6 +8,7 @@ Typer commands here call through the registry for consistent behavior.
 from __future__ import annotations
 
 import asyncio
+import sys
 from typing import TYPE_CHECKING, Annotated, Any
 
 import typer
@@ -15,11 +16,31 @@ import typer
 import brat.api as api
 from brat.commands.base import EmptyRequest
 from brat.core.context import RunContext
+from brat.core.errors import ExitCode
 
 from .app import state
 
 if TYPE_CHECKING:
     from brat.model.envelope import Envelope
+
+# Legacy commands that bypass RadioBackend and use bleak directly
+_LEGACY_HARDWARE_COMMANDS = frozenset(
+    {"scan", "enum", "posture", "clone", "impersonate", "inject", "drive"}
+)
+
+
+def _check_legacy_backend(command_name: str) -> None:
+    """Check if virtual backend is requested for a legacy command.
+
+    Legacy commands use bleak directly and cannot use --backend virtual.
+    Raises SystemExit(3) with BACKEND_UNSUPPORTED if virtual is requested.
+    """
+    if state.backend == "virtual" and command_name in _LEGACY_HARDWARE_COMMANDS:
+        state.output.error(
+            f"Command '{command_name}' doesn't support the virtual backend yet",
+            hint="Legacy commands use bleak directly. Virtual backend works for rebuilt commands (adapter.*).",
+        )
+        sys.exit(ExitCode.ADAPTER)  # exit 3 = BACKEND_UNSUPPORTED
 
 
 def _run_command(name: str, request: Any) -> Envelope[Any]:
@@ -67,6 +88,7 @@ def scan_cmd(
     no_profiles: Annotated[bool, typer.Option("--no-profiles", help="Skip fingerprinting")] = False,
 ) -> None:
     """Passive discovery with profile fingerprinting."""
+    _check_legacy_backend("scan")
     from brat.commands.legacy.scan import ScanRequest
 
     req = ScanRequest(
@@ -89,6 +111,7 @@ def enum_cmd(
     ] = False,
 ) -> None:
     """Enumerate services and characteristics of a device."""
+    _check_legacy_backend("enum")
     from brat.commands.legacy.enumerate import EnumRequest
 
     req = EnumRequest(
@@ -107,6 +130,7 @@ def posture_cmd(
     ] = False,
 ) -> None:
     """Assess security posture of a device."""
+    _check_legacy_backend("posture")
     from brat.commands.legacy.posture import PostureRequest
 
     req = PostureRequest(
@@ -128,6 +152,7 @@ def clone_cmd(
     name: Annotated[str | None, typer.Option("-n", "--name", help="Device name")] = None,
 ) -> None:
     """Clone a device's GATT profile."""
+    _check_legacy_backend("clone")
     from brat.commands.legacy.clone import CloneRequest
 
     req = CloneRequest(
@@ -148,6 +173,7 @@ def impersonate_cmd(
     duration: Annotated[float | None, typer.Option("-d", "--duration", help="Duration")] = None,
 ) -> None:
     """Impersonate a device (requires --allow-modify)."""
+    _check_legacy_backend("impersonate")
     from brat.commands.legacy.impersonate import ImpersonateRequest
 
     req = ImpersonateRequest(profile=profile, name=name, duration=duration, adapter=state.adapter)
@@ -163,6 +189,7 @@ def inject_cmd(
     duration: Annotated[float | None, typer.Option("-d", "--duration", help="Duration")] = None,
 ) -> None:
     """Inject data into a device (requires --allow-modify)."""
+    _check_legacy_backend("inject")
     from brat.commands.legacy.inject import InjectRequest
 
     req = InjectRequest(
@@ -184,6 +211,7 @@ def drive_cmd(
     timeout: Annotated[float, typer.Option("-t", "--timeout", help="Timeout")] = 20.0,
 ) -> None:
     """Drive a device using a profile (requires --allow-modify)."""
+    _check_legacy_backend("drive")
     from brat.commands.legacy.drive import DriveRequest
 
     req = DriveRequest(
@@ -259,12 +287,20 @@ def protocol_synth_cmd(
     steps: Annotated[int, typer.Option("--steps", help="Steps per session")] = 12,
     seed: Annotated[int, typer.Option("--seed", help="Random seed")] = 0,
     out_dir: Annotated[str | None, typer.Option("-o", "--out-dir", help="Output dir")] = None,
+    variant: Annotated[
+        list[str] | None, typer.Option("--variant", help="Variant names to apply")
+    ] = None,
 ) -> None:
     """Synthesize traffic from a profile."""
     from brat.commands.legacy.protocol import ProtocolSynthRequest
 
     req = ProtocolSynthRequest(
-        profile=profile, sessions=sessions, steps=steps, seed=seed, out_dir=out_dir
+        profile=profile,
+        sessions=sessions,
+        steps=steps,
+        seed=seed,
+        out_dir=out_dir,
+        variant=variant,
     )
     envelope = _run_command("protocol.synth", req)
     _output_envelope(envelope, "Traffic synthesized" if envelope.data else None)

@@ -64,28 +64,137 @@ Every command outputs a single JSON object to stdout.
 
 ```json
 {
+  "schema": "brat.result/1",
   "tool": {"name": "brat", "version": "0.5.0"},
   "command": "scan",
-  "run_id": "123e4567-e89b-12d3-a456-426614174001",
+  "run_id": "01M96...",
   "status": "ok",
   "data": {
+    "mode": "active",
+    "duration_s": 10.5,
+    "stopped_by": "duration",
+    "filters": {
+      "name": null,
+      "name_re": null,
+      "addresses": [],
+      "service_uuids": [],
+      "manufacturers": [],
+      "min_rssi": null,
+      "connectable": null,
+      "medical": false,
+      "matched": false,
+      "profile": null,
+      "include_cached": false
+    },
     "devices": [
       {
-        "address": "AA:BB:CC:DD:EE:FF",
-        "address_type": "public",
-        "name": "GlucoSense-1234",
-        "rssi": -65,
+        "address": {"value": "C1:62:63:04:05:06", "type": "random_static"},
+        "rotating": false,
+        "names": ["GlucoSense"],
+        "name": "GlucoSense",
+        "first_seen": "2026-12-06T10:00:00Z",
+        "last_seen": "2026-12-06T10:00:08Z",
+        "updates": 5,
+        "interval_ms_est": 1250.0,
+        "interval_approx": true,
+        "rssi": {"last": -45, "min": -50, "max": -42, "avg": -46.0, "samples": 5},
+        "tx_power": null,
         "connectable": true,
-        "profiles": ["glucose"]
+        "service_uuids": ["00001808-0000-1000-8000-00805f9b34fb"],
+        "service_names": {"00001808-0000-1000-8000-00805f9b34fb": "Glucose"},
+        "service_data": {},
+        "manufacturer_data": {},
+        "manufacturers": {},
+        "medical": {
+          "confidence": "high",
+          "reasons": [{"kind": "sig_health_service", "detail": "Glucose"}]
+        },
+        "matches": [
+          {"profile": "glucosense-open", "score": 0.61, "reasons": ["name", "service_uuid:00001808"], "kinds": 2}
+        ],
+        "seen_live": true,
+        "source": "live",
+        "recent": []
       }
     ],
-    "count": 1,
-    "duration_s": 8.0
+    "totals": {
+      "devices": 1,
+      "live": 1,
+      "cached_only": 0,
+      "medical": 1,
+      "matched": 1
+    },
+    "backend_limits": []
   },
   "findings": [],
-  "started_at": "2024-12-05T10:00:00Z",
-  "finished_at": "2024-12-05T10:00:08Z"
+  "started_at": "2026-12-06T10:00:00Z",
+  "finished_at": "2026-12-06T10:00:10Z"
 }
+```
+
+#### ScanDevice Fields
+
+| Field | Type | Description |
+|-------|------|-------------|
+| address | BdAddr | Address with type (public, random_static, random_rpa, random_nrpa) |
+| rotating | bool | True if address is RPA/NRPA |
+| name | string \| null | Best current name |
+| names | string[] | All distinct names seen |
+| first_seen | ISO 8601 | First advertisement timestamp |
+| last_seen | ISO 8601 | Most recent advertisement |
+| updates | int | Advertisement update count |
+| interval_ms_est | float \| null | Median interval between updates |
+| interval_approx | bool | True on BlueZ (approximate) |
+| rssi | RssiStats | Signal strength statistics |
+| connectable | bool \| null | True if device accepts connections |
+| service_uuids | string[] | Advertised service UUIDs (128-bit) |
+| service_names | object | UUID -> SIG name mapping |
+| medical | MedicalTag \| null | Medical device classification |
+| matches | ProfileMatch[] | Matched profiles, sorted by score |
+| seen_live | bool | True if seen during this scan |
+| source | "live" \| "cache" | Data source |
+
+#### Streaming Events (JSONL mode)
+
+With `--format jsonl`, scan emits real-time events:
+
+```bash
+brat --format jsonl scan -d 30
+```
+
+**scan.started**
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:00Z","type":"scan.started","data":{"mode":"active","duration":30,"filters":{}}}
+```
+
+**device.new** - First sighting of a device
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:01Z","type":"device.new","data":{"address":"C1:62:63:04:05:06","address_type":"random_static","name":"GlucoSense","rssi":-45}}
+```
+
+**device.update** - Existing device update (throttled to ≤1/s per device)
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:02Z","type":"device.update","data":{"address":"C1:62:63:04:05:06","rssi":-48,"updates":3}}
+```
+
+**device.medical** - Device tagged as medical
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:01Z","type":"device.medical","data":{"address":"C1:62:63:04:05:06","confidence":"high","reasons":["Glucose"]}}
+```
+
+**device.match** - Profile matched
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:01Z","type":"device.match","data":{"address":"C1:62:63:04:05:06","profile":"glucosense-open","score":0.61,"reasons":["name","service_uuid:00001808"]}}
+```
+
+**scan.stats** - Periodic stats (every 5s, independent timer)
+```json
+{"schema":"brat.event/1","run_id":"01M96...","ts":"2026-12-06T10:00:05Z","type":"scan.stats","data":{"elapsed_s":5.0,"devices":3,"medical":1,"matched":1}}
+```
+
+**result** - Final envelope (same as JSON mode)
+```json
+{"schema":"brat.result/1","tool":{...},"command":"scan","status":"ok","data":{...}}
 ```
 
 ### enum

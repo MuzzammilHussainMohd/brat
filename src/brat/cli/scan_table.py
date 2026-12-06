@@ -32,9 +32,19 @@ if TYPE_CHECKING:
     from ..model.scan import ScanDevice, ScanResult
 
 
+_redact_salt: str = ""
+
+
+def set_redact_salt(run_id: str) -> None:
+    """Set salt for address redaction (run_id makes hashes unlinkable across runs)."""
+    global _redact_salt
+    _redact_salt = run_id
+
+
 def redact_address(address: str) -> str:
-    """Redact a BLE address to XX:XX:XX:XX:XX:XX."""
-    return "XX:XX:XX:XX:XX:XX"
+    """Redact a BLE address to XX:XX:XX:XX:ab:cd (hash suffix for distinguishability)."""
+    h = hashlib.md5((address + _redact_salt).encode()).hexdigest()
+    return f"XX:XX:XX:XX:{h[0:2]}:{h[2:4]}"
 
 
 def redact_name(name: str | None) -> str | None:
@@ -57,26 +67,30 @@ def _address_type_short(addr_type: AddressType) -> str:
 
 
 def _rssi_bar(rssi: int | None) -> str:
-    """Generate RSSI signal bar: ▁▂▃▄▅▆▇█ based on -100 to -30 dBm."""
+    """Generate 5-char RSSI signal bar based on -100 to -40 dBm."""
     if rssi is None:
         return ""
-    bars = "▁▂▃▄▅▆▇█"
-    # Map RSSI: -100 dBm = 0, -30 dBm = 7
-    idx = max(0, min(7, (rssi + 100) // 10))
-    return bars[idx]
+    # Map RSSI: -100 dBm = 0 bars, -40 dBm = 5 bars (12 dBm per bar)
+    filled = max(0, min(5, (rssi + 100) // 12))
+    return "█" * filled + "░" * (5 - filled)
 
 
-def _format_services(uuids: list[str], names: dict[str, str]) -> str:
-    """Format services: show up to 2 names + '+n' if more."""
+def _format_services(uuids: list[str], names: dict[str, str], max_len: int = 20) -> str:
+    """Format services: show up to 2 short names + '+n' if more."""
     if not uuids:
         return "-"
     shown = []
     for uuid in uuids[:2]:
         name = names.get(uuid, uuid[:8])
+        # Abbreviate long service names
+        if len(name) > 8:
+            name = name[:7] + "…"
         shown.append(name)
     result = ", ".join(shown)
     if len(uuids) > 2:
-        result += f" +{len(uuids) - 2}"
+        result += f"+{len(uuids) - 2}"
+    if len(result) > max_len:
+        result = result[: max_len - 1] + "…"
     return result
 
 
@@ -117,14 +131,19 @@ class ScanTableRenderer:
         if self.redact:
             addr = redact_address(addr)
         type_short = _address_type_short(device.address.type)
+        # In plain mode, abbreviate type to fit
+        if is_plain_mode():
+            return f"{addr} {type_short}"
         return f"{addr} ({type_short})"
 
-    def _format_name(self, name: str | None) -> str:
-        """Format device name with redaction."""
+    def _format_name(self, name: str | None, max_len: int = 12) -> str:
+        """Format device name with redaction and truncation."""
         if name is None:
             return "-"
         if self.redact:
             name = redact_name(name) or "-"
+        if is_plain_mode() and len(name) > max_len:
+            name = name[: max_len - 1] + "…"
         return name
 
     def _format_rssi(self, rssi: int | None) -> str:
@@ -135,10 +154,8 @@ class ScanTableRenderer:
         return f"{rssi} {bar}"
 
     def _format_seen(self, device: ScanDevice) -> str:
-        """Format first seen time as relative or absolute."""
-        if device.first_seen:
-            return device.first_seen.strftime("%H:%M:%S")
-        return "-"
+        """Format update count."""
+        return str(device.updates) if device.updates else "-"
 
     def _format_interval(self, device: ScanDevice) -> str:
         """Format advertising interval with ~ if approximate."""
@@ -155,14 +172,17 @@ class ScanTableRenderer:
         return "Y" if device.connectable else "N"
 
     def _format_profile(self, device: ScanDevice) -> str:
-        """Format matched profile name."""
+        """Format matched profile name with score."""
         if not device.matches:
             return "-"
         top = device.matches[0]
         profile = top.profile
+        # Truncate profile name if too long
+        if len(profile) > 12:
+            profile = profile[:11] + "…"
         if is_plain_mode():
-            return f"{profile} ({top.score:.2f})"
-        return f"[{ACCENT_STYLE}]{profile}[/{ACCENT_STYLE}] ({top.score:.2f})"
+            return f"{profile} {top.score:.2f}"
+        return f"[{ACCENT_STYLE}]{profile}[/{ACCENT_STYLE}] {top.score:.2f}"
 
     def _format_medical(self, device: ScanDevice) -> str:
         """Format medical indicator."""
@@ -174,8 +194,16 @@ class ScanTableRenderer:
 
     def _build_table(self, title: str | None = None) -> Table:
         """Build a Rich table for scan results."""
-        if is_plain_mode():
-            table = Table(show_header=True, header_style=None, title=title)
+        plain = is_plain_mode()
+        if plain:
+            table = Table(
+                show_header=True,
+                header_style=None,
+                title=title,
+                box=None,
+                expand=False,
+                show_lines=False,
+            )
         else:
             table = Table(
                 show_header=True,
@@ -185,17 +213,18 @@ class ScanTableRenderer:
             )
 
         # Columns per SPEC-01 §8
-        table.add_column("#", justify="right", width=3)
-        table.add_column("Name")
-        table.add_column("Address", style=ACCENT_STYLE if not is_plain_mode() else None)
-        table.add_column("RSSI", justify="right")
-        table.add_column("Seen")
-        table.add_column("Int", justify="right")
-        table.add_column("Conn", justify="center")
-        table.add_column("Mfr")
-        table.add_column("Services")
-        table.add_column("Match")
-        table.add_column("MED", justify="center")
+        nw = plain  # no_wrap in plain mode
+        table.add_column("#", justify="right", width=2, no_wrap=nw)
+        table.add_column("Name", no_wrap=nw)
+        table.add_column("Address", style=ACCENT_STYLE if not plain else None, no_wrap=nw)
+        table.add_column("RSSI", justify="right", no_wrap=nw)
+        table.add_column("Seen", justify="right", no_wrap=nw)
+        table.add_column("Int", justify="right", no_wrap=nw)
+        table.add_column("Conn", justify="center", no_wrap=nw)
+        table.add_column("Mfr", no_wrap=nw)
+        table.add_column("Services", no_wrap=nw)
+        table.add_column("Match", no_wrap=nw)
+        table.add_column("MED", justify="center", no_wrap=nw)
 
         for i, device in enumerate(self._devices, 1):
             addr_cell = self._format_address(device)

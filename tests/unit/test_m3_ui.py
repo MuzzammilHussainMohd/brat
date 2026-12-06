@@ -243,9 +243,11 @@ class TestRedaction:
     """Tests for --redact option."""
 
     def test_redact_address(self) -> None:
-        """redact_address replaces address with XX:XX:XX:XX:XX:XX."""
+        """redact_address replaces address with XX:XX:XX:XX:ab:cd (hash suffix)."""
         result = redact_address("AA:BB:CC:DD:EE:FF")
-        assert result == "XX:XX:XX:XX:XX:XX"
+        # Format: XX:XX:XX:XX:ab:cd where ab:cd is a hash suffix
+        assert result.startswith("XX:XX:XX:XX:")
+        assert len(result) == 17  # Same length as original address
 
     def test_redact_name(self) -> None:
         """redact_name replaces name with [redacted-XXXX]."""
@@ -269,8 +271,8 @@ class TestRedaction:
         assert "C1:62:63:04:05:06" not in result.output
         assert "DE:AC:01:02:03:04" not in result.output
         assert "4A:1B:2C:3D:4E:5F" not in result.output
-        # Should contain redacted addresses
-        assert "XX:XX:XX:XX:XX:XX" in result.output
+        # Should contain redacted addresses (XX:XX:XX:XX:ab:cd format)
+        assert "XX:XX:XX:XX:" in result.output
 
     def test_redact_flag_removes_names(self) -> None:
         """--redact flag removes real device names from output."""

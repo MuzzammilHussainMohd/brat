@@ -42,11 +42,14 @@ class Output:
         self.plain = plain
         # For JSON/JSONL output, disable terminal formatting entirely
         is_structured = format in (OutputFormat.JSON, OutputFormat.JSONL)
+        # In plain mode, use a wide width to prevent truncation
+        width = 160 if plain else None
         self._console = Console(
             file=file or sys.stdout,
             force_terminal=not plain and format == OutputFormat.TEXT,
             no_color=plain or is_structured,
             soft_wrap=not is_structured,  # Disable soft wrap for structured output
+            width=width,
         )
         self._err_console = Console(
             file=sys.stderr,

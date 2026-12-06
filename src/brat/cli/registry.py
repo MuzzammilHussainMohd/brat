@@ -86,6 +86,10 @@ def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -
     if state.output.is_json:
         # Apply redaction to scan results
         if envelope.command == "scan" and envelope.data:
+            # Set salt for address redaction (run_id makes hashes unlinkable)
+            from .scan_table import set_redact_salt
+
+            set_redact_salt(envelope.run_id)
             envelope = envelope.model_copy(update={"data": _redact_scan_result(envelope.data)})
         # Use direct print to bypass Rich
         json_str = envelope.model_dump_json(indent=2, by_alias=True)
@@ -116,12 +120,17 @@ def _run_scan_text(req: Any, no_live: bool = False) -> None:
 
 async def _run_scan_text_async(req: Any, no_live: bool = False) -> None:
     """Async implementation of text mode scan."""
+    from ulid import ULID
+
     from ..commands.scan_cmd import ScanCommand
     from ..core.context import RunContext
     from ..core.profile import load_all_profiles
     from ..model.scan import ScanFilters
     from ..scan.engine import ScanEngine
-    from .scan_table import ScanTableRenderer
+    from .scan_table import ScanTableRenderer, set_redact_salt
+
+    # Set redact salt (run_id makes address hashes unlinkable across runs)
+    set_redact_salt(str(ULID()))
 
     # Build filters
     addresses: list[str] = []
@@ -187,11 +196,8 @@ async def _run_scan_text_async(req: Any, no_live: bool = False) -> None:
         renderer.stop_live()
         await backend.close()
 
-    # Print final results
-    if state.output.plain:
-        renderer.print_plain_summary(result)
-    else:
-        renderer.print_final(result)
+    # Print final results (table handles plain mode internally)
+    renderer.print_final(result)
 
 
 async def _run_scan_streaming_async(req: Any, no_live: bool = False) -> None:

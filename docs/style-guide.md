@@ -7,14 +7,20 @@ For code style, see CONTRIBUTING.md.
 
 ### Colors
 
-| Use | Color | Hex | Rich Tag |
-|-----|-------|-----|----------|
-| Accent | Cyan | #00ffff | `[cyan]` |
-| Voice | Magenta | #ff00ff | `[magenta]` |
-| Success | Green | #00ff00 | `[green]` |
-| Warning | Yellow | #ffff00 | `[yellow]` |
-| Error | Red | #ff0000 | `[red]` |
-| Dim | Gray | - | `[dim]` |
+| Use | Color | Hex | Rich Tag | Where |
+|-----|-------|-----|----------|-------|
+| Brand | Hot Pink | #ff2e88 | `[#ff2e88]` | Table headers, titles, voice lines, MED badge |
+| Accent | Cyan | #00ffff | `[cyan]` | Addresses, matched profiles, key values |
+| Success | Green | #00ff00 | `[green]` | Status ok |
+| Warning | Yellow | #ffff00 | `[yellow]` | Warnings |
+| Error | Red | #ff0000 | `[red]` | Errors |
+| Dim | Gray | - | `[dim]` | Hints, metadata |
+
+**Pink/Cyan Rule (SPEC-01 §8)**:
+- **Hot pink (#ff2e88)** for brand identity: table headers, titles, voice lines, MED badge
+- **Cyan** for data: addresses, matched profiles, service UUIDs, key values
+
+This creates visual hierarchy: pink draws attention to structure, cyan highlights content.
 
 ### Banner
 

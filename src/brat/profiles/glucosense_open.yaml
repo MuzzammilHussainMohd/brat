@@ -1,0 +1,47 @@
+# BRAT device profile - GlucoSense Open (minimal test profile)
+#
+# A minimal open-source profile for testing match block validation
+# and scan fingerprinting. This is a subset of glucosense.yaml
+# with no proprietary protocol details.
+brat_profile_version: 1
+
+device:
+  slug: glucosense-open
+  name: GlucoSense Open
+  vendor: BRAT test device
+  source: open-source test profile
+
+match:
+  medical: true
+  name: ["GlucoSense", "GS-7A21"]
+  name_re: "^GS-[0-9A-F]{4}$"
+  service_uuids:
+    - "0x1808"  # Glucose Service
+    - 6e400001-b5a3-f393-e0a9-e50e24dcca9e  # Nordic UART
+  manufacturer:
+    - {id: 0x0059, prefix: "0102"}  # Nordic
+  weights:
+    name: 0.3
+    service_uuids: 0.5
+    manufacturer: 0.2
+
+advertising:
+  local_name: GlucoSense
+  service_uuids:
+    - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+
+security:
+  expect_encryption: true
+  expect_pairing: true
+
+gatt:
+  services:
+    - uuid: 00001808-0000-1000-8000-00805f9b34fb
+      name: Glucose
+      primary: true
+      handle: 1
+      characteristics:
+        - uuid: 00002a18-0000-1000-8000-00805f9b34fb
+          name: Glucose Measurement
+          properties: [notify]
+          handle: 2

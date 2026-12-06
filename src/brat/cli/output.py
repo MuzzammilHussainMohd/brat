@@ -40,10 +40,13 @@ class Output:
     ) -> None:
         self.format = format
         self.plain = plain
+        # For JSON/JSONL output, disable terminal formatting entirely
+        is_structured = format in (OutputFormat.JSON, OutputFormat.JSONL)
         self._console = Console(
             file=file or sys.stdout,
             force_terminal=not plain and format == OutputFormat.TEXT,
-            no_color=plain,
+            no_color=plain or is_structured,
+            soft_wrap=not is_structured,  # Disable soft wrap for structured output
         )
         self._err_console = Console(
             file=sys.stderr,
@@ -79,7 +82,11 @@ class Output:
     def print_json(self, data: BaseModel | dict[str, Any]) -> None:
         """Print JSON output."""
         if isinstance(data, BaseModel):
-            json_str = data.model_dump_json(indent=2 if self.format == OutputFormat.JSON else None)
+            # by_alias=True ensures "schema" not "schema_" per SPEC-00 §4.6
+            json_str = data.model_dump_json(
+                indent=2 if self.format == OutputFormat.JSON else None,
+                by_alias=True,
+            )
         else:
             import json
 
@@ -88,6 +95,20 @@ class Output:
             )
 
         self._console.print(json_str, highlight=False)
+
+    def print_event(self, event: BaseModel) -> None:
+        """Print a streaming event as one JSONL line (no indent).
+
+        Uses direct print to avoid Rich console wrapping.
+        """
+        json_str = event.model_dump_json(indent=None, by_alias=True)
+        # Print directly to stdout to avoid Rich wrapping/formatting
+        print(json_str, file=self._console.file, flush=True)
+
+    @property
+    def is_streaming(self) -> bool:
+        """True if outputting JSONL streaming events."""
+        return self.format == OutputFormat.JSONL
 
     def print_envelope(self, envelope: Envelope[Any]) -> None:
         """Print a result envelope in the appropriate format."""

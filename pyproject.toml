@@ -226,10 +226,10 @@ ignore_imports = [
     "brat.commands.inject -> brat.core.peripheral",
     "brat.commands.posture -> bleak",
     "brat.commands.posture -> brat.core.ble",
-    "brat.commands.scan -> brat.core.ble",
+    # scan_cmd uses TYPE_CHECKING for RunContext
+    "brat.commands.scan_cmd -> brat.core.context",
     # Legacy command wrappers use TYPE_CHECKING for RunContext
     "brat.commands.legacy.doctor -> brat.core.context",
-    "brat.commands.legacy.scan -> brat.core.context",
     "brat.commands.legacy.enumerate -> brat.core.context",
     "brat.commands.legacy.posture -> brat.core.context",
     "brat.commands.legacy.clone -> brat.core.context",
@@ -258,12 +258,11 @@ ignore_imports = [
 [tool.coverage.run]
 source = ["src/brat"]
 branch = true
-# legacy: replaced by SPEC-01 (scan models + enrichment)
 omit = [
-    "src/brat/core/ble.py",          # legacy: replaced by SPEC-01
-    "src/brat/core/peripheral.py",   # legacy: replaced by SPEC-01
-    "src/brat/core/console.py",      # legacy: replaced by SPEC-01
-    "src/brat/core/report.py",       # legacy: replaced by SPEC-01
+    "src/brat/core/ble.py",          # legacy: replaced by SPEC-01 (scan models + enrichment)
+    "src/brat/core/peripheral.py",   # legacy: replaced by SPEC-02 (peripheral advertisement)
+    "src/brat/core/console.py",      # legacy: replaced by SPEC-00 (voice/output handling)
+    "src/brat/core/report.py",       # legacy: replaced by SPEC-00 (envelope output)
 ]
 
 [tool.coverage.report]

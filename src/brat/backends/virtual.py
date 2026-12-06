@@ -15,7 +15,7 @@ import asyncio
 from collections.abc import AsyncGenerator
 from typing import TYPE_CHECKING, Any
 
-from ..model.address import AddressType, BdAddr
+from ..model.address import AddressType, BdAddr, classify_random_address
 from ..model.device import AdvRecord
 from ..model.gatt import Characteristic, CharProps, Descriptor, Service
 from .base import Capability, Connection
@@ -142,9 +142,13 @@ class VirtualBackend:
         This is useful for testing without real devices. For full
         simulation with GATT services, use GlucosenseSim instead.
         """
+        # Classify address type based on top bits (RPA, static, etc.)
+        addr_upper = address.upper()
+        addr_type = classify_random_address(addr_upper)
+
         self._scan_results.append(
             AdvRecord(
-                address=BdAddr(value=address.upper(), type=AddressType.RANDOM_STATIC),
+                address=BdAddr(value=addr_upper, type=addr_type),
                 rssi=rssi,
                 name=name,
                 service_uuids=service_uuids or [],
@@ -163,11 +167,44 @@ class VirtualBackend:
         """Scan for BLE devices.
 
         First yields any simulated devices added via add_simulated_device(),
+        then periodically re-advertises them (simulating real BLE behavior),
         then yields real advertisements from devices on the shared LocalLink.
         """
+        import random
+        import time
+
+        start_time = time.monotonic()
+
+        # Initial advertisements
         for adv in self._scan_results:
             yield adv
             await asyncio.sleep(0.01)
+
+        # Periodically re-advertise simulated devices (every ~1-2s with jitter)
+        async def re_advertise() -> AsyncGenerator[AdvRecord, None]:
+            while time.monotonic() - start_time < timeout:
+                await asyncio.sleep(1.0 + random.random())
+                if time.monotonic() - start_time >= timeout:
+                    break
+                for adv in self._scan_results:
+                    # Slight RSSI variation to simulate real conditions
+                    varied_adv = AdvRecord(
+                        address=adv.address,
+                        rssi=adv.rssi + random.randint(-3, 3) if adv.rssi else None,
+                        name=adv.name,
+                        service_uuids=adv.service_uuids,
+                        manufacturer_data=adv.manufacturer_data,
+                        service_data=adv.service_data,
+                        tx_power=adv.tx_power,
+                        connectable=adv.connectable,
+                    )
+                    yield varied_adv
+                    await asyncio.sleep(0.01)
+
+        # Yield re-advertisements in background while also listening for Bumble devices
+        re_adv_gen = re_advertise()
+        async for adv in re_adv_gen:
+            yield adv
 
         if self._device is None:
             return

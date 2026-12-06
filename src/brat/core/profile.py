@@ -20,6 +20,7 @@ from typing import Any
 
 import yaml
 
+from ..scan.matcher import validate_match_block
 from .protocol import ProtocolEngine, ProtocolError, parse_hex
 from .semantics import has_semantics, parse_semantics, validate_evaluation
 from .uuids import is_sig
@@ -361,6 +362,9 @@ class Profile:
     evaluation: dict | None = None
     path: Path | None = None
 
+    # Raw match dict for SPEC-01 validation (new format with weights, name lists, etc.)
+    _match_raw: dict | None = field(default=None, repr=False, compare=False)
+
     # -- protocol -----------------------------------------------------------
 
     _engine: ProtocolEngine | None = field(default=None, repr=False, compare=False)
@@ -393,6 +397,7 @@ class Profile:
         if not slug:
             raise ProfileError("profile needs device.slug")
 
+        match_raw = d.get("match") or {}
         return cls(
             slug=str(slug),
             name=str(device.get("name", slug)),
@@ -400,13 +405,14 @@ class Profile:
             model=str(device.get("model", "")),
             notes=str(device.get("notes", "")),
             source=str(device.get("source", "")),
-            match=MatchSpec.from_dict(d.get("match") or {}),
+            match=MatchSpec.from_dict(match_raw),
             advertising=AdvertisingSpec.from_dict(d.get("advertising") or {}),
             services=[ServiceSpec.from_dict(s) for s in (d.get("gatt") or {}).get("services", [])],
             security=SecuritySpec.from_dict(d.get("security") or {}),
             protocol_config=d.get("protocol"),
             evaluation=d.get("evaluation"),
             path=path,
+            _match_raw=match_raw,
         )
 
     @property
@@ -479,6 +485,12 @@ class Profile:
             problems.append("match block is empty - `brat scan` cannot fingerprint this device")
         if not self.advertising.local_name and not self.advertising.service_uuids:
             problems.append("advertising block has neither local_name nor service_uuids")
+
+        # Validate match block structure (SPEC-01 §6.2)
+        if self._match_raw:
+            match_errors = validate_match_block(self._match_raw)
+            for err in match_errors:
+                problems.append(f"match: {err}")
 
         seen: set[str] = set()
         for service in self.services:

@@ -13,6 +13,7 @@ in commands/legacy/ until rewritten.
 from . import (
     adapter,  # noqa: F401
     legacy,  # noqa: F401
+    scan_cmd,  # noqa: F401 - SPEC-01 scan command
 )
 from .base import (
     Command,

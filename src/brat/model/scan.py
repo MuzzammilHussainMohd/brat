@@ -53,6 +53,14 @@ class ProfileMatch(BaseModel):
     profile: str  # slug
     score: Annotated[float, Field(ge=0.0, le=1.0)]
     reasons: list[str]
+    kinds: Annotated[
+        int, Field(default=0, description="Distinct matcher kinds hit (for tie-breaking)")
+    ]
+
+    @property
+    def sort_key(self) -> tuple[float, int]:
+        """Sort key: (score, kinds) for ranking matches."""
+        return (self.score, self.kinds)
 
 
 class ScanDevice(BaseModel):
@@ -90,7 +98,8 @@ class ScanDevice(BaseModel):
     medical: MedicalTag | None
     matches: Annotated[list[ProfileMatch], Field(description="Sorted by score desc")]
 
-    seen_live: Annotated[bool, Field(description="False if only cached data")]
+    seen_live: Annotated[bool, Field(description="§4.4: False if only cached data")]
+    source: Annotated[Literal["live", "cache"], Field(description="§4.4: live or cache")]
     recent: Annotated[list[AdvRecord], Field(description="Last N records for evidence")]
 
 

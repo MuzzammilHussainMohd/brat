@@ -1,0 +1,5 @@
+{"event": "scan_start", "ts": "2026-12-06T16:18:55.053302+00:00", "mode": "active", "timeout": 5.0, "backend": "virtual"}
+{"event": "advertisement", "ts": "2026-12-06T16:18:55.053302+00:00", "address": "61:62:63:04:05:06", "address_type": "random_static", "rssi": -45, "name": "GlucoSense", "connectable": true, "service_uuids": ["6e400001-b5a3-f393-e0a9-e50e24dcca9e", "00001808-0000-1000-8000-00805f9b34fb"], "manufacturer_data": {}, "service_data": {}}
+{"event": "advertisement", "ts": "2026-12-06T16:18:55.053302+00:00", "address": "BE:AC:01:02:03:04", "address_type": "public", "rssi": -55, "name": "BRAT-Beacon", "connectable": false, "service_uuids": [], "manufacturer_data": {"65535": "00010203040506"}, "service_data": {}}
+{"event": "advertisement", "ts": "2026-12-06T16:18:55.053302+00:00", "address": "4A:1B:2C:3D:4E:5F", "address_type": "random_rpa", "rssi": -65, "name": "RPA-Device", "connectable": true, "service_uuids": ["00001800-0000-1000-8000-00805f9b34fb"], "manufacturer_data": {}, "service_data": {}, "rotating": true}
+{"event": "scan_complete", "ts": "2026-12-06T16:18:55.053302+00:00", "stopped_by": "duration", "device_count": 3}

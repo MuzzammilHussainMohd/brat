@@ -12,6 +12,8 @@ from __future__ import annotations
 
 import re
 from dataclasses import dataclass, field
+from functools import lru_cache
+from pathlib import Path
 from typing import Any
 
 from ..data import normalize_uuid
@@ -27,6 +29,29 @@ DEFAULT_WEIGHTS = {
 
 # Default match threshold
 DEFAULT_THRESHOLD = 0.5
+
+# Generic UUID weight multiplier (hits on generic UUIDs count less)
+GENERIC_UUID_WEIGHT_MULTIPLIER = 0.25
+
+
+@lru_cache(maxsize=1)
+def _load_generic_uuids() -> frozenset[str]:
+    """Load generic UUIDs that should not drive matching alone."""
+    import yaml
+
+    generic_path = Path(__file__).parent.parent / "data" / "generic_uuids.yaml"
+    if not generic_path.exists():
+        return frozenset()
+
+    with generic_path.open() as f:
+        data = yaml.safe_load(f)
+
+    uuids = set()
+    for entry in data.get("generic_service_uuids", []):
+        uuid = entry.get("uuid", "")
+        if uuid:
+            uuids.add(normalize_uuid(uuid))
+    return frozenset(uuids)
 
 
 @dataclass
@@ -132,13 +157,16 @@ class ProfileMatcher:
             if device_name and self._check_name_re(device_name):
                 hits.append(("name_re", weight))
 
-        # Check service UUIDs
+        # Check service UUIDs (generic UUIDs get reduced weight)
         if self.block.service_uuids:
-            weight = self._weight("service_uuids")
-            total_weight += weight
-            matched_uuid = self._check_service_uuids(service_uuids)
+            base_weight = self._weight("service_uuids")
+            matched_uuid, is_generic = self._check_service_uuids(service_uuids)
             if matched_uuid:
+                weight = base_weight * (GENERIC_UUID_WEIGHT_MULTIPLIER if is_generic else 1.0)
+                total_weight += weight
                 hits.append((f"service_uuid:{matched_uuid[:8]}", weight))
+            else:
+                total_weight += base_weight
 
         # Check manufacturer data
         if self.block.manufacturer:
@@ -158,10 +186,24 @@ class ProfileMatcher:
         if score < self.threshold:
             return None
 
+        # Count distinct matcher kinds for tie-breaking
+        # name and name_re both count as "name" kind
+        kinds_set = set()
+        for reason, _ in hits:
+            if reason in ("name", "name_re"):
+                kinds_set.add("name")
+            elif reason.startswith("service_uuid:"):
+                kinds_set.add("service_uuid")
+            elif reason.startswith("manufacturer:"):
+                kinds_set.add("manufacturer")
+            else:
+                kinds_set.add(reason)
+
         return ProfileMatch(
             profile=self.profile_slug,
             score=round(score, 3),
             reasons=[name for name, _ in hits],
+            kinds=len(kinds_set),
         )
 
     def _weight(self, matcher: str) -> float:
@@ -185,18 +227,34 @@ class ProfileMatcher:
         except re.error:
             return False
 
-    def _check_service_uuids(self, device_uuids: list[str]) -> str | None:
-        """Check if any device UUID matches profile UUIDs."""
+    def _check_service_uuids(self, device_uuids: list[str]) -> tuple[str | None, bool]:
+        """Check if any device UUID matches profile UUIDs.
+
+        Returns:
+            Tuple of (matched_uuid, is_generic). is_generic is True if the
+            matched UUID is in the generic UUIDs list (NUS, DFU, etc.).
+            Prefers non-generic matches over generic ones.
+        """
+        generic_uuids = _load_generic_uuids()
+
         # Normalize all profile UUIDs
         profile_uuids = {normalize_uuid(u) for u in self.block.service_uuids}
 
-        # Normalize and check device UUIDs
+        # Normalize and check device UUIDs - prefer non-generic matches
+        generic_match: str | None = None
         for uuid in device_uuids:
             normalized = normalize_uuid(uuid)
             if normalized in profile_uuids:
-                return normalized
+                if normalized not in generic_uuids:
+                    # Non-generic match - return immediately
+                    return (normalized, False)
+                elif generic_match is None:
+                    # Generic match - save but keep looking
+                    generic_match = normalized
 
-        return None
+        if generic_match:
+            return (generic_match, True)
+        return (None, False)
 
     def _check_manufacturer(self, manufacturer_data: dict[int, str]) -> str | None:
         """Check if manufacturer data matches profile patterns."""

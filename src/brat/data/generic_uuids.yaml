@@ -1,0 +1,41 @@
+# Generic/vendor-common UUIDs that should not drive profile matching alone.
+# A service_uuids hit on a generic UUID counts at 0.25× weight.
+#
+# Source: These are well-known vendor UUIDs used across many device types.
+# Nordic Semiconductor, Apple, Google, and common SDK services.
+
+generic_service_uuids:
+  # Nordic Semiconductor
+  - uuid: "6e400001-b5a3-f393-e0a9-e50e24dcca9e"
+    name: "Nordic UART Service (NUS)"
+    note: "Used by many Nordic-based devices for serial communication"
+
+  - uuid: "00001530-1212-efde-1523-785feabcd123"
+    name: "Nordic DFU Service"
+    note: "Device Firmware Update, common across Nordic devices"
+
+  - uuid: "0000fe59-0000-1000-8000-00805f9b34fb"
+    name: "Nordic Secure DFU"
+    note: "Buttonless DFU service"
+
+  # Apple
+  - uuid: "d0611e78-bbb4-4591-a5f8-487910ae4366"
+    name: "Apple Continuity"
+    note: "Apple ecosystem handoff/continuity"
+
+  # Common SDK services
+  - uuid: "0000180a-0000-1000-8000-00805f9b34fb"
+    name: "Device Information Service"
+    note: "Standard BLE DIS - almost every device has this"
+
+  - uuid: "00001800-0000-1000-8000-00805f9b34fb"
+    name: "Generic Access"
+    note: "Mandatory GAP service"
+
+  - uuid: "00001801-0000-1000-8000-00805f9b34fb"
+    name: "Generic Attribute"
+    note: "Mandatory GATT service"
+
+  - uuid: "0000180f-0000-1000-8000-00805f9b34fb"
+    name: "Battery Service"
+    note: "Common battery level service"

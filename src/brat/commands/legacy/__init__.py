@@ -22,13 +22,13 @@ from . import learn as _learn
 from . import posture as _posture
 from . import profiles as _profiles
 from . import protocol as _protocol
-from . import scan as _scan
 from . import score as _score
+
+# Note: scan is now in commands/scan_cmd.py (SPEC-01), not legacy
 
 # Suppress unused import warnings
 __all__ = [
     "_doctor",
-    "_scan",
     "_enumerate",
     "_posture",
     "_clone",
@@ -41,10 +41,9 @@ __all__ = [
     "_learn",
 ]
 
-# Legacy commands now registered
+# Legacy commands now registered (scan moved to SPEC-01)
 LEGACY_COMMANDS = [
     "doctor",
-    "scan",
     "enum",
     "posture",
     "clone",

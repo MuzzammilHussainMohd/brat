@@ -94,7 +94,7 @@ def test_profile_round_trip_is_lossless(glucosense, tmp_path):
     "command,expected_options",
     [
         ("doctor", []),
-        ("scan", ["--timeout", "--name", "--address", "--min-rssi", "--no-profiles"]),
+        ("scan", ["--duration", "--name", "--address", "--min-rssi", "--no-profiles"]),
         ("enum", ["--timeout", "--read-values"]),
         ("posture", ["--timeout", "--profile", "--probe-writes"]),
         ("clone", ["--timeout", "--out"]),

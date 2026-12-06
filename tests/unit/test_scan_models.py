@@ -231,6 +231,7 @@ class TestScanDevice:
             medical=None,
             matches=[],
             seen_live=True,
+            source="live",
             recent=[],
         )
         assert device.address.value == "AA:BB:CC:DD:EE:FF"
@@ -263,6 +264,7 @@ class TestScanDevice:
             ),
             matches=[ProfileMatch(profile="glucosense", score=0.8, reasons=["name"])],
             seen_live=True,
+            source="live",
             recent=[
                 AdvRecord(
                     address=BdAddr(value="AA:BB:CC:DD:EE:FF", type=AddressType.RANDOM_RPA),
@@ -316,6 +318,7 @@ class TestScanResult:
             medical=None,
             matches=[],
             seen_live=True,
+            source="live",
             recent=[],
         )
         result = ScanResult(

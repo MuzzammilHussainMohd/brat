@@ -340,3 +340,80 @@ class TestValidateMatchBlock:
         """Negative weight is invalid."""
         errors = validate_match_block({"weights": {"name": -0.1}})
         assert any("must be 0-1" in e for e in errors)
+
+
+class TestNameReWeight:
+    """Tests for name_re weight handling."""
+
+    def test_name_re_default_weight(self) -> None:
+        """name_re uses default weight of 0.3 when not specified in weights."""
+        block = MatchBlock(name_re="^GS-[0-9]+$")
+        matcher = ProfileMatcher("test", block)
+
+        # Default weight for name_re should be 0.3
+        assert matcher._weight("name_re") == 0.3
+
+    def test_name_re_custom_weight(self) -> None:
+        """name_re uses custom weight when specified."""
+        block = MatchBlock(name_re="^GS-[0-9]+$", weights={"name_re": 0.5})
+        matcher = ProfileMatcher("test", block)
+
+        assert matcher._weight("name_re") == 0.5
+
+
+class TestGlucosenseOpenScoring:
+    """Tests for glucosense_open.yaml profile scoring."""
+
+    def test_glucosense_sim_full_match(self) -> None:
+        """GlucoSense sim matches glucosense_open profile with high score."""
+        from pathlib import Path
+
+        import yaml
+
+        profile_path = (
+            Path(__file__).parent.parent.parent
+            / "src"
+            / "brat"
+            / "profiles"
+            / "glucosense_open.yaml"
+        )
+        if not profile_path.exists():
+            import pytest
+
+            pytest.skip("glucosense_open.yaml not found")
+
+        with profile_path.open() as f:
+            profile_data = yaml.safe_load(f)
+
+        match_block = profile_data.get("match", {})
+        block = MatchBlock.from_dict(match_block)
+        matcher = ProfileMatcher("glucosense-open", block)
+
+        # Match against GlucoSense sim device data
+        result = matcher.match(
+            device_name="GlucoSense",
+            service_uuids=[
+                "6e400001-b5a3-f393-e0a9-e50e24dcca9e",  # Nordic UART
+                "00001808-0000-1000-8000-00805f9b34fb",  # Glucose
+            ],
+            manufacturer_data={0x0059: "0102abcd"},  # Nordic with prefix
+        )
+
+        assert result is not None
+        assert result.profile == "glucosense-open"
+        assert result.score >= 0.7  # Should have good score with all matches
+        assert len(result.reasons) >= 3  # name, service_uuids, manufacturer
+
+    def test_glucosense_name_regex_match(self) -> None:
+        """GlucoSense name matching via regex with default weight."""
+        # Test that name_re "^GS-[0-9A-F]{4}$" matches and uses default 0.3 weight
+        block = MatchBlock(
+            name_re="^GS-[0-9A-F]{4}$",
+            # No explicit name_re weight - should use default 0.3
+        )
+        matcher = ProfileMatcher("glucosense-open", block, threshold=0.2)
+
+        result = matcher.match(device_name="GS-7A21")
+
+        assert result is not None
+        assert any("name_re" in r for r in result.reasons)

@@ -104,12 +104,12 @@ class TestProfilesValidateCommand:
 
 
 class TestScanCommand:
-    """Tests for scan command via API."""
+    """Tests for scan command via API (SPEC-01)."""
 
     @pytest.mark.asyncio
     async def test_scan_short_timeout_returns_envelope(self) -> None:
         """scan with short timeout should return envelope (may be empty)."""
-        from brat.commands.legacy.scan import ScanRequest
+        from brat.commands.scan_cmd import ScanRequest
 
         ctx = RunContext()
         req = ScanRequest(timeout=0.1)  # Very short timeout

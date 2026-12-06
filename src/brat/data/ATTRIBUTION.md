@@ -7,37 +7,28 @@ Assigned Numbers repository and other sources.
 
 **Source:** https://bitbucket.org/bluetooth-SIG/public/
 
+The Bluetooth SIG describes this as a publicly available repository
+containing Assigned Numbers data.
+
 **Files derived:**
 - `company_ids.yaml` - Company Identifiers
 - `service_uuids.yaml` - 16-bit Service UUIDs
 - `health_services.yaml` - Health-related service UUIDs
 
-**Snapshot Date:** 2024-12-06
+**Snapshot Date:** 2026-12-06
 
 **License/Terms:**
 
-The Bluetooth SIG publishes assigned numbers as public reference data.
-Per the Bluetooth SIG website:
+The Assigned Numbers document is marked "Bluetooth SIG Proprietary"
+with use governed by SIG agreements.
 
-> The Bluetooth SIG makes these values available for the benefit of the
-> Bluetooth ecosystem. These are provided "as is" without warranty of
-> any kind.
-
-The data files in this directory are snapshots used for device
-identification and do not include any copyrightable expression beyond
-the raw identifier/name mappings.
-
-**Redistribution Note:**
-
-The Bluetooth SIG does not appear to restrict redistribution of the
-assigned numbers data when used for reference purposes. This snapshot
-is included solely to identify BLE devices and services at runtime.
+**Redistribution Terms:** UNCLEAR, must be confirmed before public release.
 
 ## Medical Name Hints
 
 **File:** `medical_name_hints.yaml`
 
-**Source:** Internal BRAT project
+**Source:** BRAT project list (initial set from SPEC-01)
 
 These are common substrings in device names that may indicate medical
 devices. This list was compiled from public device databases and

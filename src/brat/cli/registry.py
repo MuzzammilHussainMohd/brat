@@ -24,8 +24,9 @@ if TYPE_CHECKING:
     from brat.model.envelope import Envelope
 
 # Legacy commands that bypass RadioBackend and use bleak directly
+# Note: scan moved to SPEC-01 and uses ScanEngine with RadioBackend
 _LEGACY_HARDWARE_COMMANDS = frozenset(
-    {"scan", "enum", "posture", "clone", "impersonate", "inject", "drive"}
+    {"enum", "posture", "clone", "impersonate", "inject", "drive"}
 )
 
 
@@ -48,6 +49,8 @@ def _run_command(name: str, request: Any) -> Envelope[Any]:
     ctx = RunContext(
         dry_run=state.dry_run,
         allow_modify=state.allow_modify,
+        backend_type=state.backend or "bluez",
+        adapter_id=state.adapter,
     )
     return asyncio.run(api.run(name, request, ctx))
 
@@ -58,6 +61,240 @@ def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -
         state.output.print_envelope(envelope)
     elif text_summary:
         state.output.info(text_summary)
+
+
+def _run_scan_streaming(req: Any) -> None:
+    """Run scan in JSONL streaming mode per SPEC-01 §4.6.
+
+    Emits events:
+    - scan.started: when scan begins
+    - device.new: when new device first seen
+    - device.update: when existing device updates (throttled ≤1/s per device)
+    - device.medical: when device tagged as medical
+    - device.match: when profile matched
+    - scan.stats: every 5s
+    - result: final envelope
+    """
+    asyncio.run(_run_scan_streaming_async(req))
+
+
+async def _run_scan_streaming_async(req: Any) -> None:
+    """Async implementation of streaming scan."""
+    import time
+    from datetime import UTC, datetime
+
+    from ulid import ULID
+
+    from ..commands.scan_cmd import ScanCommand
+    from ..core.context import RunContext
+    from ..core.profile import load_all_profiles
+    from ..model.envelope import Envelope, Status, StreamEvent, make_tool_info
+    from ..model.finding import Confidence, Finding, Severity
+    from ..model.scan import ScanFilters
+    from ..scan.engine import ScanEngine
+
+    run_id = str(ULID())
+    started_at = datetime.now(UTC)
+
+    # Emit scan.started
+    state.output.print_event(
+        StreamEvent(
+            run_id=run_id,
+            type="scan.started",
+            data={
+                "mode": "active",
+                "duration": req.timeout,
+                "filters": {
+                    "name": req.name,
+                    "name_re": req.name_re,
+                    "address": req.address,
+                    "min_rssi": req.min_rssi,
+                    "medical": req.medical,
+                    "matched": req.matched,
+                    "profile": req.profile,
+                },
+            },
+        )
+    )
+
+    # Build filters
+    addresses: list[str] = []
+    if req.addresses:
+        addresses = req.addresses
+    elif req.address:
+        addresses = [req.address]
+
+    filters = ScanFilters(
+        name=req.name,
+        name_re=req.name_re,
+        addresses=addresses,
+        min_rssi=req.min_rssi,
+        service_uuids=req.service_uuids or [],
+        medical=req.medical,
+        matched=req.matched,
+        profile=req.profile,
+    )
+
+    profiles = [] if req.no_profiles else load_all_profiles()
+
+    # Get backend using CLI state for backend type
+    cmd = ScanCommand()
+    ctx = RunContext(
+        backend_type=state.backend or "bluez",
+        adapter_id=state.adapter,
+    )
+    backend = await cmd._get_backend(req.adapter, ctx)
+
+    engine = ScanEngine(
+        backend=backend,
+        filters=filters,
+        profiles=profiles,
+        duration=req.timeout,
+        until_found=req.until_found,
+        count=req.count,
+    )
+    engine._include_cached = req.include_cached
+
+    # Track devices and throttle state
+    seen_devices: set[str] = set()
+    last_update_time: dict[str, float] = {}
+    last_stats_time = time.monotonic()
+    devices_found = 0
+    medical_found = 0
+    matched_found = 0
+
+    def on_device(device: Any) -> None:
+        nonlocal devices_found, medical_found, matched_found, last_stats_time
+        addr = device.address.value
+        now = time.monotonic()
+
+        # Check if new device
+        if addr not in seen_devices:
+            seen_devices.add(addr)
+            devices_found += 1
+
+            # Emit device.new
+            state.output.print_event(
+                StreamEvent(
+                    run_id=run_id,
+                    type="device.new",
+                    data={
+                        "address": addr,
+                        "address_type": device.address.type.value
+                        if hasattr(device.address.type, "value")
+                        else str(device.address.type),
+                        "name": device.name,
+                        "rssi": device.rssi.last if device.rssi else None,
+                    },
+                )
+            )
+
+            # Check if medical
+            if device.medical and device.medical.confidence == "high":
+                medical_found += 1
+                state.output.print_event(
+                    StreamEvent(
+                        run_id=run_id,
+                        type="device.medical",
+                        data={
+                            "address": addr,
+                            "confidence": device.medical.confidence,
+                            "reasons": [r.detail for r in device.medical.reasons],
+                        },
+                    )
+                )
+
+            # Check if profile matched
+            if device.matches:
+                matched_found += 1
+                for match in device.matches:
+                    state.output.print_event(
+                        StreamEvent(
+                            run_id=run_id,
+                            type="device.match",
+                            data={
+                                "address": addr,
+                                "profile": match.profile,
+                                "score": match.score,
+                                "reasons": match.reasons,
+                            },
+                        )
+                    )
+        else:
+            # Throttle updates to ≤1/s per device
+            last_time = last_update_time.get(addr, 0)
+            if now - last_time >= 1.0:
+                last_update_time[addr] = now
+                state.output.print_event(
+                    StreamEvent(
+                        run_id=run_id,
+                        type="device.update",
+                        data={
+                            "address": addr,
+                            "rssi": device.rssi.last if device.rssi else None,
+                            "updates": device.updates,
+                        },
+                    )
+                )
+
+        # Emit stats every 5s
+        if now - last_stats_time >= 5.0:
+            last_stats_time = now
+            state.output.print_event(
+                StreamEvent(
+                    run_id=run_id,
+                    type="scan.stats",
+                    data={
+                        "elapsed_s": round(now - engine._start_time, 2),
+                        "devices": devices_found,
+                        "medical": medical_found,
+                        "matched": matched_found,
+                    },
+                )
+            )
+
+    # Run the scan
+    try:
+        result = await engine.run(active=True, on_device=on_device)
+    finally:
+        await backend.close()
+
+    # Build findings
+    findings: list[Finding] = []
+    for device in result.devices:
+        if device.medical and device.medical.confidence == "high":
+            findings.append(
+                Finding(
+                    id="BRAT-SCAN-MEDICAL",
+                    title=f"Medical device detected: {device.name or device.address.value}",
+                    severity=Severity.INFO,
+                    confidence=Confidence.INFERRED,
+                    target=device.address.value,
+                    detail=f"Device tagged as medical with {device.medical.confidence} confidence.",
+                )
+            )
+
+    # Build final envelope
+    envelope = Envelope(
+        command="scan",
+        run_id=run_id,
+        started_at=started_at,
+        finished_at=datetime.now(UTC),
+        status=Status.OK,
+        adapter=req.adapter,
+        data=result,
+        findings=findings,
+        tool=make_tool_info(),
+    )
+
+    # Emit result event (final)
+    state.output.print_event(
+        StreamEvent(
+            run_id=run_id,
+            type="result",
+            data=envelope.model_dump(by_alias=True),
+        )
+    )
 
 
 # =============================================================================
@@ -350,26 +587,57 @@ def doctor_cmd() -> None:
 
 
 def scan_cmd(
-    timeout: Annotated[float, typer.Option("-t", "--timeout", help="Scan duration")] = 8.0,
+    duration: Annotated[
+        float, typer.Option("-d", "--duration", help="Scan duration in seconds")
+    ] = 10.0,
+    timeout: Annotated[
+        float | None, typer.Option("-t", hidden=True, help="(alias for --duration)")
+    ] = None,
     name: Annotated[str | None, typer.Option("--name", help="Filter by name")] = None,
+    name_re: Annotated[str | None, typer.Option("--name-re", help="Filter by name regex")] = None,
     address: Annotated[str | None, typer.Option("--address", help="Filter by address")] = None,
     min_rssi: Annotated[int | None, typer.Option("--min-rssi", help="Min RSSI")] = None,
+    medical: Annotated[bool, typer.Option("--medical", help="Only medical devices")] = False,
+    matched: Annotated[bool, typer.Option("--matched", help="Only profile-matched")] = False,
+    profile: Annotated[str | None, typer.Option("--profile", help="Filter to profile")] = None,
     no_profiles: Annotated[bool, typer.Option("--no-profiles", help="Skip fingerprinting")] = False,
+    until_found: Annotated[
+        str | None, typer.Option("--until-found", help="Stop on address")
+    ] = None,
+    count: Annotated[int | None, typer.Option("--count", help="Stop after N devices")] = None,
+    include_cached: Annotated[bool, typer.Option("--include-cached", help="Show cached")] = False,
 ) -> None:
-    """Passive discovery with profile fingerprinting."""
-    _check_legacy_backend("scan")
-    from brat.commands.legacy.scan import ScanRequest
+    """Passive discovery with profile fingerprinting (SPEC-01)."""
+    from brat.commands.scan_cmd import ScanRequest
+
+    # -t is hidden alias for -d/--duration
+    scan_duration = timeout if timeout is not None else duration
 
     req = ScanRequest(
-        timeout=timeout,
+        timeout=scan_duration,
         name=name,
+        name_re=name_re,
         address=address,
         min_rssi=min_rssi,
+        medical=medical,
+        matched=matched,
+        profile=profile,
         no_profiles=no_profiles,
+        until_found=until_found,
+        count=count,
+        include_cached=include_cached,
         adapter=state.adapter,
     )
-    envelope = _run_command("scan", req)
-    _output_envelope(envelope, f"Found {envelope.data.count} device(s)" if envelope.data else None)
+
+    # JSONL streaming mode per SPEC-01 §4.6
+    if state.output.is_streaming:
+        _run_scan_streaming(req)
+    else:
+        envelope = _run_command("scan", req)
+        _output_envelope(
+            envelope,
+            f"Found {envelope.data.totals.devices} device(s)" if envelope.data else None,
+        )
 
 
 def enum_cmd(

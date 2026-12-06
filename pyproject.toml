@@ -112,6 +112,7 @@ ignore = [
     "SIM103", # return condition directly - keep explicit for readability
     "SIM105", # contextlib.suppress - keep explicit try/except for clarity
     "SIM110", # any() instead of for loop - keep explicit loop for readability
+    "SIM117", # nested with - clearer for multi-mock test setup
     "B007",   # unused loop variable - rename manually when needed
     "B023",   # closure loop variable - acceptable in some patterns
     "B905",   # zip strict - explicit strict= can be verbose
@@ -257,6 +258,13 @@ ignore_imports = [
 [tool.coverage.run]
 source = ["src/brat"]
 branch = true
+# legacy: replaced by SPEC-01 (scan models + enrichment)
+omit = [
+    "src/brat/core/ble.py",          # legacy: replaced by SPEC-01
+    "src/brat/core/peripheral.py",   # legacy: replaced by SPEC-01
+    "src/brat/core/console.py",      # legacy: replaced by SPEC-01
+    "src/brat/core/report.py",       # legacy: replaced by SPEC-01
+]
 
 [tool.coverage.report]
 exclude_lines = [

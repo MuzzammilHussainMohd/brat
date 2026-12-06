@@ -5,11 +5,11 @@ without real hardware.
 
 Fixtures:
 - SysfsBuilder: Creates fake /sys/class/bluetooth directory structures
-- FakeBtmgmt: Mocks btmgmt subprocess calls
+- FakeBtmgmt: Mocks btmgmt subprocess calls (narrow scope: brat.hw.mgmt only)
 - FakeBluezDbus: Mocks D-Bus adapter discovery
 """
 
-from .btmgmt import FakeBtmgmt, btmgmt_fixture, btmgmt_info_output
+from .btmgmt import FakeBtmgmt, btmgmt_fixture, btmgmt_info_output, patch_btmgmt
 from .dbus import FakeBluezDbus, fake_dbus_fixture
 from .sysfs import SysfsBuilder, sysfs_fixture
 
@@ -19,6 +19,7 @@ __all__ = [
     "FakeBtmgmt",
     "btmgmt_fixture",
     "btmgmt_info_output",
+    "patch_btmgmt",
     "FakeBluezDbus",
     "fake_dbus_fixture",
 ]

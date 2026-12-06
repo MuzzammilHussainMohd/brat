@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer
 
@@ -43,6 +43,20 @@ class AdvRecord(BaseModel):
     raw: Annotated[
         bytes | None,
         Field(description="Raw AD structures when backend provides them"),
+    ] = None
+
+    # Extended fields (SPEC-01 §4.1)
+    source: Annotated[
+        Literal["live", "cache", "replay", "virtual"] | None,
+        Field(description="Where this record came from"),
+    ] = None
+    appearance: Annotated[
+        int | None,
+        Field(description="GAP Appearance value when backend exposes it"),
+    ] = None
+    flags: Annotated[
+        int | None,
+        Field(description="AD flags (only when raw AD is available)"),
     ] = None
 
     @field_serializer("service_data", "manufacturer_data")

@@ -47,9 +47,17 @@ device:
   vendor: BRAT test device
   source: synthetic example profile
 match:
-  name: GlucoSense
+  medical: true
+  name: ["GlucoSense", "GS-7A21"]
+  name_re: "^GlucoSense-[0-9A-F]{4}$"
   service_uuids:
   - 6e400001-b5a3-f393-e0a9-e50e24dcca9e
+  manufacturer:
+  - {id: 0x0059, prefix: "0102"}
+  weights:
+    name: 0.3
+    service_uuids: 0.5
+    manufacturer: 0.2
 advertising:
   local_name: GlucoSense
   service_uuids:

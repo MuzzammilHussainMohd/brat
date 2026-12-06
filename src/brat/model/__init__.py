@@ -10,6 +10,16 @@ from .device import AdvRecord, Device
 from .envelope import Envelope, Problem, Status, ToolInfo
 from .finding import Confidence, Evidence, Finding, Severity
 from .gatt import Characteristic, Descriptor, Service
+from .scan import (
+    MedicalReason,
+    MedicalTag,
+    ProfileMatch,
+    RssiStats,
+    ScanDevice,
+    ScanFilters,
+    ScanResult,
+    ScanTotals,
+)
 
 __all__ = [
     # Address
@@ -35,4 +45,13 @@ __all__ = [
     "Problem",
     "ToolInfo",
     "Envelope",
+    # Scan
+    "RssiStats",
+    "MedicalReason",
+    "MedicalTag",
+    "ProfileMatch",
+    "ScanDevice",
+    "ScanFilters",
+    "ScanTotals",
+    "ScanResult",
 ]

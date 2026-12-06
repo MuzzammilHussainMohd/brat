@@ -1,0 +1,70 @@
+# SIG Bluetooth Health Services
+#
+# 16-bit UUIDs for health-related BLE services as defined in the
+# Bluetooth SIG Assigned Numbers document.
+#
+# Source: Bluetooth SIG Assigned Numbers
+# https://www.bluetooth.com/specifications/assigned-numbers/
+# Snapshot: 2024-12-06
+#
+# Any device advertising these services is likely a medical device.
+
+services:
+  - uuid: "0x1808"
+    name: Glucose
+    source: SIG Assigned Numbers
+
+  - uuid: "0x1809"
+    name: Health Thermometer
+    source: SIG Assigned Numbers
+
+  - uuid: "0x180D"
+    name: Heart Rate
+    source: SIG Assigned Numbers
+
+  - uuid: "0x1810"
+    name: Blood Pressure
+    source: SIG Assigned Numbers
+
+  - uuid: "0x181B"
+    name: Body Composition
+    source: SIG Assigned Numbers
+
+  - uuid: "0x181C"
+    name: User Data
+    source: SIG Assigned Numbers
+
+  - uuid: "0x181D"
+    name: Weight Scale
+    source: SIG Assigned Numbers
+
+  - uuid: "0x181F"
+    name: Continuous Glucose Monitoring
+    source: SIG Assigned Numbers
+
+  - uuid: "0x1822"
+    name: Pulse Oximeter
+    source: SIG Assigned Numbers
+
+  - uuid: "0x183A"
+    name: Insulin Delivery
+    source: SIG Assigned Numbers
+
+  - uuid: "0x1823"
+    name: HTTP Proxy
+    source: SIG Assigned Numbers
+    medical: false  # Not medical, exclude
+
+  - uuid: "0x1824"
+    name: Transport Discovery
+    source: SIG Assigned Numbers
+    medical: false  # Not medical, exclude
+
+  - uuid: "0x1825"
+    name: Object Transfer
+    source: SIG Assigned Numbers
+    medical: false  # Not medical, exclude
+
+  - uuid: "0x183E"
+    name: Physical Activity Monitor
+    source: SIG Assigned Numbers

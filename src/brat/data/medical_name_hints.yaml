@@ -1,0 +1,63 @@
+# Medical Device Name Hints
+#
+# Case-insensitive substrings that suggest a device may be medical.
+# These provide LOW confidence tagging only - never high confidence.
+#
+# BRAT uses these when no stronger signal (SIG health service,
+# profile match) is available.
+
+hints:
+  # Glucose/CGM
+  - glucose
+  - gluco
+  - cgm
+  - dexcom
+  - libre
+  - guardian
+
+  # Insulin
+  - insulin
+  - pump
+  - omnipod
+  - tandem
+  - medtronic
+
+  # Pulse Oximetry
+  - oxim
+  - spo2
+  - pulseox
+
+  # Blood Pressure
+  - bp
+  - pressure
+  - sphygmo
+
+  # Thermometer
+  - thermo
+  - fever
+
+  # Cardiac
+  - ecg
+  - ekg
+  - pulse
+  - heart
+  - cardio
+  - holter
+
+  # Respiratory
+  - inhaler
+  - nebul
+  - cpap
+  - apnea
+  - breath
+
+  # Hearing
+  - hearing
+  - cochlear
+  - audiolog
+
+  # General Medical
+  - medical
+  - health
+  - patient
+  - vitals

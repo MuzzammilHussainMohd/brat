@@ -158,32 +158,6 @@ class FakeBtmgmt:
         return [cmd for cmd, _ in self.calls if containing in " ".join(cmd)]
 
 
-@pytest.fixture
-def btmgmt_fixture():
-    """Pytest fixture that returns a FakeBtmgmt and patches subprocess.run.
-
-    Usage:
-        def test_something(btmgmt_fixture):
-            fake, patcher = btmgmt_fixture()
-            fake.set_info(index="hci0", addr="00:11:22:33:44:55")
-            with patcher:
-                # ... test code that calls btmgmt ...
-    """
-
-    def _create():
-        fake = FakeBtmgmt()
-        patcher = mock.patch("subprocess.run", side_effect=fake)
-        # Also patch shutil.which to find btmgmt
-        which_patcher = mock.patch("shutil.which", return_value="/usr/bin/btmgmt")
-        return (
-            fake,
-            mock.patch.object(mock, "patch", return_value=patcher),
-            _CombinedPatcher(patcher, which_patcher),
-        )
-
-    return _create
-
-
 class _CombinedPatcher:
     """Combines multiple patchers into one context manager."""
 
@@ -200,9 +174,54 @@ class _CombinedPatcher:
             p.__exit__(*args)
 
 
+def patch_btmgmt(fake: FakeBtmgmt | None = None) -> _CombinedPatcher:
+    """Create a patcher for btmgmt that only affects brat.hw.mgmt.
+
+    Patches brat.hw.mgmt.subprocess.run (narrow scope) instead of
+    the global subprocess.run. Also patches shutil.which inside mgmt.
+
+    Args:
+        fake: FakeBtmgmt instance. If None, creates one with defaults.
+
+    Returns:
+        A context manager that enables the patches.
+
+    Usage:
+        fake = FakeBtmgmt()
+        fake.set_info(index="hci0", addr="AA:BB:CC:DD:EE:FF")
+        with patch_btmgmt(fake):
+            result = btmgmt_info()
+    """
+    if fake is None:
+        fake = FakeBtmgmt()
+        fake.set_info(index="hci0", addr="00:11:22:33:44:55", powered=True)
+        fake.set_power_success("hci0")
+
+    # Patch inside brat.hw.mgmt module only
+    run_patcher = mock.patch("brat.hw.mgmt.subprocess.run", side_effect=fake)
+    which_patcher = mock.patch("brat.hw.mgmt.shutil.which", return_value="/usr/bin/btmgmt")
+    return _CombinedPatcher(run_patcher, which_patcher)
+
+
+@pytest.fixture
+def btmgmt_fixture():
+    """Pytest fixture that returns a FakeBtmgmt and patch_btmgmt helper.
+
+    Usage:
+        def test_something(btmgmt_fixture):
+            fake = FakeBtmgmt()
+            fake.set_info(index="hci0", addr="00:11:22:33:44:55")
+            with patch_btmgmt(fake):
+                # ... test code that calls btmgmt ...
+    """
+    return FakeBtmgmt, patch_btmgmt
+
+
 @pytest.fixture
 def mock_btmgmt_simple():
     """Simple fixture that patches btmgmt with a default working adapter.
+
+    Narrows patch to brat.hw.mgmt module only.
 
     Usage:
         def test_something(mock_btmgmt_simple):
@@ -214,7 +233,4 @@ def mock_btmgmt_simple():
     fake.set_power_success("hci0")
     fake.set_static_addr_success("hci0")
 
-    return mock.patch(
-        "subprocess.run",
-        side_effect=fake,
-    )
+    return patch_btmgmt(fake)

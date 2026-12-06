@@ -16,15 +16,29 @@ import os
 import sys
 
 # =============================================================================
-# Theme colors
+# Theme colors per SPEC-01 §8 / S-5
 # =============================================================================
 
-ACCENT = "cyan"  # Main accent color
-VOICE = "magenta"  # BRAT's personality
+# Brand color: hot pink for titles, headers, voice, MED badge
+BRAND = "#ff2e88"
+BRAND_STYLE = f"bold {BRAND}"
+
+# Accent: cyan for addresses, matched profiles, key values
+ACCENT = "cyan"
+ACCENT_STYLE = f"bold {ACCENT}"
+
+# Legacy aliases
+VOICE = BRAND  # BRAT's personality
 SUCCESS = "green"
 WARNING = "yellow"
 ERROR = "red"
 DIM = "dim"
+
+# Scan table theme
+SCAN_HEADER_STYLE = BRAND_STYLE
+SCAN_ADDRESS_STYLE = ACCENT_STYLE
+SCAN_PROFILE_STYLE = ACCENT_STYLE
+SCAN_MED_BADGE = f"[{BRAND}]MED[/{BRAND}]"
 
 # =============================================================================
 # Banner
@@ -207,5 +221,52 @@ def empty_scan() -> str:
     return with_attitude(
         fact="No devices found.",
         attitude=SCAN_EMPTY,
-        fix="Try scanning longer: brat scan -t 30",
+        fix="Try scanning longer: brat scan -d 30",
     )
+
+
+# =============================================================================
+# Scan voice lines per SPEC-01 §8
+# =============================================================================
+
+
+def scan_started_voice() -> str:
+    """Voice line when scan starts."""
+    if not should_show_attitude():
+        return ""
+    return f"[{VOICE}]{SCAN_START}[/{VOICE}] Passive BLE discovery started."
+
+
+def scan_device_voice(name: str | None, address: str) -> str:
+    """Voice line when new device found."""
+    if not should_show_attitude():
+        return ""
+    device_desc = name or address
+    return f"[{VOICE}]{SCAN_FOUND}[/{VOICE}] [{ACCENT}]{device_desc}[/{ACCENT}]"
+
+
+def scan_medical_voice(name: str | None, address: str) -> str:
+    """Voice line when medical device detected."""
+    if not should_show_attitude():
+        return ""
+    device_desc = name or address
+    return f"[{VOICE}]Medical device detected.[/{VOICE}] {SCAN_MED_BADGE} [{ACCENT}]{device_desc}[/{ACCENT}] - exercise caution."
+
+
+def scan_complete_voice(count: int, medical: int, matched: int) -> str:
+    """Voice line when scan completes."""
+    if not should_show_attitude():
+        return f"Found {count} device(s)."
+
+    if count == 0:
+        return f"[{VOICE}]{SCAN_EMPTY}[/{VOICE}] No devices in range."
+
+    parts = [f"[{VOICE}]{SCAN_DONE}[/{VOICE}]"]
+    parts.append(f"[{ACCENT}]{count}[/{ACCENT}] device(s)")
+    if medical > 0:
+        parts.append(f", {SCAN_MED_BADGE} {medical}")
+    if matched > 0:
+        parts.append(f", [{ACCENT}]{matched}[/{ACCENT}] matched")
+    parts.append(".")
+
+    return "".join(parts)

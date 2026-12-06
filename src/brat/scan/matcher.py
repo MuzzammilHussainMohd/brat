@@ -157,16 +157,15 @@ class ProfileMatcher:
             if device_name and self._check_name_re(device_name):
                 hits.append(("name_re", weight))
 
-        # Check service UUIDs (generic UUIDs get reduced weight)
+        # Check service UUIDs (generic UUIDs get reduced weight on hit)
         if self.block.service_uuids:
             base_weight = self._weight("service_uuids")
+            total_weight += base_weight
             matched_uuid, is_generic = self._check_service_uuids(service_uuids)
             if matched_uuid:
-                weight = base_weight * (GENERIC_UUID_WEIGHT_MULTIPLIER if is_generic else 1.0)
-                total_weight += weight
-                hits.append((f"service_uuid:{matched_uuid[:8]}", weight))
-            else:
-                total_weight += base_weight
+                # Generic UUIDs count at 0.25× weight
+                hit_weight = base_weight * (GENERIC_UUID_WEIGHT_MULTIPLIER if is_generic else 1.0)
+                hits.append((f"service_uuid:{matched_uuid[:8]}", hit_weight))
 
         # Check manufacturer data
         if self.block.manufacturer:

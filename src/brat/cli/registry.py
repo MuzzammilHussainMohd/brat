@@ -63,7 +63,7 @@ def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -
         state.output.info(text_summary)
 
 
-def _run_scan_streaming(req: Any) -> None:
+def _run_scan_streaming(req: Any, no_live: bool = False) -> None:
     """Run scan in JSONL streaming mode per SPEC-01 §4.6.
 
     Emits events:
@@ -72,13 +72,97 @@ def _run_scan_streaming(req: Any) -> None:
     - device.update: when existing device updates (throttled ≤1/s per device)
     - device.medical: when device tagged as medical
     - device.match: when profile matched
-    - scan.stats: every 5s
+    - scan.stats: every 5s (on its own timer)
     - result: final envelope
     """
-    asyncio.run(_run_scan_streaming_async(req))
+    asyncio.run(_run_scan_streaming_async(req, no_live=no_live))
 
 
-async def _run_scan_streaming_async(req: Any) -> None:
+def _run_scan_text(req: Any, no_live: bool = False) -> None:
+    """Run scan in text mode with table rendering."""
+    asyncio.run(_run_scan_text_async(req, no_live=no_live))
+
+
+async def _run_scan_text_async(req: Any, no_live: bool = False) -> None:
+    """Async implementation of text mode scan."""
+    from ..commands.scan_cmd import ScanCommand
+    from ..core.context import RunContext
+    from ..core.profile import load_all_profiles
+    from ..model.scan import ScanFilters
+    from ..scan.engine import ScanEngine
+    from .scan_table import ScanTableRenderer
+
+    # Build filters
+    addresses: list[str] = []
+    if req.addresses:
+        addresses = req.addresses
+    elif req.address:
+        addresses = [req.address]
+
+    filters = ScanFilters(
+        name=req.name,
+        name_re=req.name_re,
+        addresses=addresses,
+        min_rssi=req.min_rssi,
+        service_uuids=req.service_uuids or [],
+        medical=req.medical,
+        matched=req.matched,
+        profile=req.profile,
+    )
+
+    profiles = [] if req.no_profiles else load_all_profiles()
+
+    # Get backend
+    cmd = ScanCommand()
+    ctx = RunContext(
+        backend_type=state.backend or "bluez",
+        adapter_id=state.adapter,
+    )
+    backend = await cmd._get_backend(req.adapter, ctx)
+
+    engine = ScanEngine(
+        backend=backend,
+        filters=filters,
+        profiles=profiles,
+        duration=req.timeout,
+        until_found=req.until_found,
+        count=req.count,
+    )
+    engine._include_cached = req.include_cached
+
+    # Create table renderer
+    renderer = ScanTableRenderer(
+        console=state.output.console,
+        redact=state.redact,
+        no_live=no_live,
+    )
+
+    seen_devices: set[str] = set()
+
+    def on_device(device: Any) -> None:
+        addr = device.address.value
+        is_new = addr not in seen_devices
+        if is_new:
+            seen_devices.add(addr)
+        renderer.update(device, is_new=is_new)
+
+    # Start live table
+    renderer.start_live()
+
+    try:
+        result = await engine.run(active=True, on_device=on_device)
+    finally:
+        renderer.stop_live()
+        await backend.close()
+
+    # Print final results
+    if state.output.plain:
+        renderer.print_plain_summary(result)
+    else:
+        renderer.print_final(result)
+
+
+async def _run_scan_streaming_async(req: Any, no_live: bool = False) -> None:
     """Async implementation of streaming scan."""
     import time
     from datetime import UTC, datetime
@@ -158,13 +242,14 @@ async def _run_scan_streaming_async(req: Any) -> None:
     # Track devices and throttle state
     seen_devices: set[str] = set()
     last_update_time: dict[str, float] = {}
-    last_stats_time = time.monotonic()
     devices_found = 0
     medical_found = 0
     matched_found = 0
+    scan_running = True
+    scan_start_time = time.monotonic()
 
     def on_device(device: Any) -> None:
-        nonlocal devices_found, medical_found, matched_found, last_stats_time
+        nonlocal devices_found, medical_found, matched_found
         addr = device.address.value
         now = time.monotonic()
 
@@ -237,15 +322,20 @@ async def _run_scan_streaming_async(req: Any) -> None:
                     )
                 )
 
-        # Emit stats every 5s
-        if now - last_stats_time >= 5.0:
-            last_stats_time = now
+    async def stats_timer() -> None:
+        """Background task to emit scan.stats every 5s."""
+        nonlocal scan_running
+        while scan_running:
+            await asyncio.sleep(5.0)
+            if not scan_running:
+                break
+            now = time.monotonic()
             state.output.print_event(
                 StreamEvent(
                     run_id=run_id,
                     type="scan.stats",
                     data={
-                        "elapsed_s": round(now - engine._start_time, 2),
+                        "elapsed_s": round(now - scan_start_time, 2),
                         "devices": devices_found,
                         "medical": medical_found,
                         "matched": matched_found,
@@ -253,10 +343,19 @@ async def _run_scan_streaming_async(req: Any) -> None:
                 )
             )
 
+    # Start stats timer as background task
+    stats_task = asyncio.create_task(stats_timer())
+
     # Run the scan
     try:
         result = await engine.run(active=True, on_device=on_device)
     finally:
+        scan_running = False
+        stats_task.cancel()
+        try:
+            await stats_task
+        except asyncio.CancelledError:
+            pass
         await backend.close()
 
     # Build findings
@@ -606,6 +705,7 @@ def scan_cmd(
     ] = None,
     count: Annotated[int | None, typer.Option("--count", help="Stop after N devices")] = None,
     include_cached: Annotated[bool, typer.Option("--include-cached", help="Show cached")] = False,
+    no_live: Annotated[bool, typer.Option("--no-live", help="Disable live table updates")] = False,
 ) -> None:
     """Passive discovery with profile fingerprinting (SPEC-01)."""
     from brat.commands.scan_cmd import ScanRequest
@@ -631,13 +731,14 @@ def scan_cmd(
 
     # JSONL streaming mode per SPEC-01 §4.6
     if state.output.is_streaming:
-        _run_scan_streaming(req)
-    else:
+        _run_scan_streaming(req, no_live=no_live)
+    elif state.output.is_json:
+        # JSON mode - run command and output envelope
         envelope = _run_command("scan", req)
-        _output_envelope(
-            envelope,
-            f"Found {envelope.data.totals.devices} device(s)" if envelope.data else None,
-        )
+        _output_envelope(envelope, None)
+    else:
+        # Text mode - use table rendering
+        _run_scan_text(req, no_live=no_live)
 
 
 def enum_cmd(

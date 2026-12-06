@@ -45,6 +45,7 @@ class State:
         self.record: Path | None = None
         self.allow_modify: bool = False
         self.output_file: Path | None = None
+        self.redact: bool = False  # Redact sensitive data (addresses, names)
 
 
 state = State()
@@ -108,6 +109,13 @@ def main(
             "--plain",
             help="Plain output: no colors, no banner, no attitude",
             envvar="BRAT_PLAIN",
+        ),
+    ] = False,
+    redact: Annotated[
+        bool,
+        typer.Option(
+            "--redact",
+            help="Redact sensitive data (addresses, device names)",
         ),
     ] = False,
     verbose: Annotated[
@@ -243,6 +251,7 @@ def main(
     state.adapter = adapter
     state.allow_modify = allow_modify
     state.record = record
+    state.redact = redact
 
     # Handle replay shortcut
     if replay:

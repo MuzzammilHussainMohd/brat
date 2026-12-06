@@ -127,6 +127,7 @@ class ScanCommand:
         # Add simulated devices for virtual backend testing
         if hasattr(backend, "add_simulated_device"):
             # C1:62:63:04:05:06 - top bits 11 = random_static
+            # GlucoSense: Nordic (0x0059) manufacturer per profile
             backend.add_simulated_device(
                 address="C1:62:63:04:05:06",
                 name="GlucoSense",
@@ -135,15 +136,18 @@ class ScanCommand:
                     "6e400001-b5a3-f393-e0a9-e50e24dcca9e",
                     "00001808-0000-1000-8000-00805f9b34fb",
                 ],
+                manufacturer_data={0x0059: b"\x01\x02\x03\x04"},  # Nordic
             )
             # DE:AC:01:02:03:04 - top bits 11 = random_static
+            # BRAT-Beacon: Microsoft (0x0006) - non-health company per SPEC-01 §7.3
             backend.add_simulated_device(
                 address="DE:AC:01:02:03:04",
                 name="BRAT-Beacon",
                 rssi=-55,
-                manufacturer_data={0xFFFF: b"\x00\x01\x02\x03"},
+                manufacturer_data={0x0006: b"\x00\x01\x02\x03"},  # Microsoft
             )
             # RPA address: top two bits = 01 (0x4A = 0100 1010)
+            # RPA-Device: no manufacturer data
             backend.add_simulated_device(
                 address="4A:1B:2C:3D:4E:5F",
                 name="RPA-Device",

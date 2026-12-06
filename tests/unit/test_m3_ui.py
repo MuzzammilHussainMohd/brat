@@ -288,6 +288,67 @@ class TestRedaction:
 
 
 # =============================================================================
+# M4 tests: Virtual backend manufacturer data
+# =============================================================================
+
+
+class TestVirtualBackendManufacturers:
+    """Tests for virtual backend simulated device manufacturers."""
+
+    def test_glucosense_has_nordic_manufacturer(self) -> None:
+        """GlucoSense advertises Nordic (0x0059) manufacturer data."""
+        result = runner.invoke(
+            app,
+            ["--backend", "virtual", "--format", "json", "scan", "-d", "1", "--no-live"],
+            catch_exceptions=False,
+        )
+        import json
+
+        data = json.loads(result.output)
+        devices = {d["name"]: d for d in data["data"]["devices"]}
+
+        glucosense = devices.get("GlucoSense")
+        assert glucosense is not None
+        assert glucosense["manufacturers"], "GlucoSense should have manufacturers"
+        assert "89" in glucosense["manufacturers"], "GlucoSense should have Nordic (0x0059)"
+        assert glucosense["manufacturers"]["89"] == "Nordic Semiconductor ASA"
+
+    def test_beacon_has_microsoft_manufacturer(self) -> None:
+        """BRAT-Beacon advertises Microsoft (0x0006) manufacturer data."""
+        result = runner.invoke(
+            app,
+            ["--backend", "virtual", "--format", "json", "scan", "-d", "1", "--no-live"],
+            catch_exceptions=False,
+        )
+        import json
+
+        data = json.loads(result.output)
+        devices = {d["name"]: d for d in data["data"]["devices"]}
+
+        beacon = devices.get("BRAT-Beacon")
+        assert beacon is not None
+        assert beacon["manufacturers"], "BRAT-Beacon should have manufacturers"
+        assert "6" in beacon["manufacturers"], "BRAT-Beacon should have Microsoft (0x0006)"
+        assert beacon["manufacturers"]["6"] == "Microsoft"
+
+    def test_rpa_device_has_no_manufacturer(self) -> None:
+        """RPA-Device has no manufacturer data."""
+        result = runner.invoke(
+            app,
+            ["--backend", "virtual", "--format", "json", "scan", "-d", "1", "--no-live"],
+            catch_exceptions=False,
+        )
+        import json
+
+        data = json.loads(result.output)
+        devices = {d["name"]: d for d in data["data"]["devices"]}
+
+        rpa = devices.get("RPA-Device")
+        assert rpa is not None
+        assert not rpa["manufacturers"], "RPA-Device should have no manufacturers"
+
+
+# =============================================================================
 # M3 tests: Plain mode
 # =============================================================================
 

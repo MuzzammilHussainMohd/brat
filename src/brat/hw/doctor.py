@@ -158,8 +158,8 @@ async def _check_adapters(adapters: list[AdapterInfo]) -> CheckResult:
     adapter_info = []
     for adapter in adapters:
         info = f"{adapter.index}"
-        if adapter.name:
-            info += f" ({adapter.name})"
+        if adapter.chipset_guess:
+            info += f" ({adapter.chipset_guess})"
         if adapter.address:
             info += f" [{adapter.address.value}]"
         adapter_info.append(info)
@@ -297,10 +297,11 @@ async def _check_bleak() -> CheckResult:
     try:
         import bleak
 
+        version = getattr(bleak, "__version__", "installed")
         return CheckResult(
             name="Bleak library",
             status=CheckStatus.PASS,
-            message=f"bleak {bleak.__version__}",
+            message=f"bleak {version}",
         )
     except ImportError:
         return CheckResult(
@@ -316,10 +317,11 @@ async def _check_bumble() -> CheckResult:
     try:
         import bumble
 
+        version = getattr(bumble, "__version__", "installed")
         return CheckResult(
             name="Bumble library",
             status=CheckStatus.PASS,
-            message=f"bumble {bumble.__version__}",
+            message=f"bumble {version}",
         )
     except ImportError:
         return CheckResult(

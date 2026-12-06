@@ -139,11 +139,13 @@ class TestProfileMatcher:
         assert result is None
 
     def test_service_uuid_match(self) -> None:
-        """Service UUID match works."""
-        block = MatchBlock(service_uuids=["6e400001-b5a3-f393-e0a9-e50e24dcca9e"])
-        matcher = ProfileMatcher("nus", block)
+        """Service UUID match works (non-generic UUID gets full weight)."""
+        # Use a device-specific UUID (not in generic_uuids.yaml) to get full match
+        device_uuid = "12345678-1234-5678-1234-567812345678"
+        block = MatchBlock(service_uuids=[device_uuid])
+        matcher = ProfileMatcher("custom", block)
 
-        result = matcher.match(service_uuids=["6e400001-b5a3-f393-e0a9-e50e24dcca9e"])
+        result = matcher.match(service_uuids=[device_uuid])
         assert result is not None
         assert any("service_uuid" in r for r in result.reasons)
 

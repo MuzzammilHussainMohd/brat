@@ -55,10 +55,41 @@ def _run_command(name: str, request: Any) -> Envelope[Any]:
     return asyncio.run(api.run(name, request, ctx))
 
 
+def _redact_scan_result(data: Any) -> Any:
+    """Redact sensitive data from ScanResult if --redact is set."""
+    from .scan_table import redact_address, redact_name
+
+    if not state.redact:
+        return data
+    if not hasattr(data, "devices"):
+        return data
+
+    new_devices = []
+    for device in data.devices:
+        updates: dict[str, Any] = {}
+        if hasattr(device, "address") and hasattr(device.address, "value"):
+            new_addr = device.address.model_copy(
+                update={"value": redact_address(device.address.value)}
+            )
+            updates["address"] = new_addr
+        if hasattr(device, "name") and device.name:
+            updates["name"] = redact_name(device.name)
+        if hasattr(device, "names") and device.names:
+            updates["names"] = [redact_name(n) or n for n in device.names]
+        new_devices.append(device.model_copy(update=updates))
+
+    return data.model_copy(update={"devices": new_devices})
+
+
 def _output_envelope(envelope: Envelope[Any], text_summary: str | None = None) -> None:
     """Output an envelope in the appropriate format."""
     if state.output.is_json:
-        state.output.print_envelope(envelope)
+        # Apply redaction to scan results
+        if envelope.command == "scan" and envelope.data:
+            envelope = envelope.model_copy(update={"data": _redact_scan_result(envelope.data)})
+        # Use direct print to bypass Rich
+        json_str = envelope.model_dump_json(indent=2, by_alias=True)
+        print(json_str)
     elif text_summary:
         state.output.info(text_summary)
 
@@ -135,6 +166,7 @@ async def _run_scan_text_async(req: Any, no_live: bool = False) -> None:
         console=state.output.console,
         redact=state.redact,
         no_live=no_live,
+        backend_type=state.backend or "bluez",
     )
 
     seen_devices: set[str] = set()
@@ -706,9 +738,70 @@ def scan_cmd(
     count: Annotated[int | None, typer.Option("--count", help="Stop after N devices")] = None,
     include_cached: Annotated[bool, typer.Option("--include-cached", help="Show cached")] = False,
     no_live: Annotated[bool, typer.Option("--no-live", help="Disable live table updates")] = False,
+    # Global options also accepted after command for convenience
+    format_opt: Annotated[
+        str | None,
+        typer.Option("--format", "-f", help="Output format: text, json, jsonl"),
+    ] = None,
+    backend: Annotated[
+        str | None,
+        typer.Option("--backend", "-b", help="Backend: bluez, replay, virtual"),
+    ] = None,
+    plain: Annotated[
+        bool,
+        typer.Option("--plain", help="Plain output: no colors, no attitude"),
+    ] = False,
+    adapter: Annotated[
+        str | None,
+        typer.Option("--adapter", "-a", help="BLE adapter (hci0, stable_id, or alias)"),
+    ] = None,
+    verbose: Annotated[
+        bool,
+        typer.Option("--verbose", "-v", help="Verbose output"),
+    ] = False,
+    quiet: Annotated[
+        bool,
+        typer.Option("--quiet", "-q", help="Quiet output"),
+    ] = False,
+    output_file: Annotated[
+        str | None,
+        typer.Option("--output", "-o", help="Write output to file"),
+    ] = None,
+    redact: Annotated[
+        bool,
+        typer.Option("--redact", help="Redact sensitive data"),
+    ] = False,
 ) -> None:
     """Passive discovery with profile fingerprinting (SPEC-01)."""
+    from pathlib import Path
+
     from brat.commands.scan_cmd import ScanRequest
+
+    from .output import Output, OutputFormat
+    from .voice import set_plain_mode
+
+    # Apply local overrides to global state (global options after command)
+    if backend:
+        state.backend = backend
+    if adapter:
+        state.adapter = adapter
+    if plain:
+        state.output = Output(format=state.output.format, plain=True)
+        set_plain_mode(True)
+    if redact:
+        state.redact = True
+    if verbose:
+        state.verbose = 1
+    if quiet:
+        state.verbose = -1
+    if output_file:
+        state.output_file = Path(output_file)
+    if format_opt:
+        try:
+            fmt = OutputFormat(format_opt.lower())
+            state.output = Output(format=fmt, plain=state.output.plain)
+        except ValueError:
+            pass
 
     # -t is hidden alias for -d/--duration
     scan_duration = timeout if timeout is not None else duration
